@@ -5,20 +5,22 @@ const fmt = (n,d=2) => n == null ? "Desconhecido" : Number(n).toLocaleString("pt
 const el = (tag,text,cls) => {const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e;};
 const states={archived:"Arquivado",unverified:"Por confirmar",out_of_stock:"Sem stock",low_stock:"Stock reduzido",available:"Disponível"};
 const types={initial_adjustment:"Acerto inicial",purchase:"Compra",manual_adjustment:"Ajuste manual",production:"Produção",waste:"Desperdício"};
-let rows=[],active=null,busy=false,epoch=0;
-function clear(){epoch++;rows=[];$("dashboard").hidden=true;$("inventory").replaceChildren();$("history").replaceChildren();$("metrics").replaceChildren();if($("operation").open)$("operation").close();active=null;}
+let rows=[],active=null,busy=false,epoch=0,authorizedUser=null;
+function clear(){epoch++;authorizedUser=null;rows=[];$("dashboard").hidden=true;$("inventory").replaceChildren();$("history").replaceChildren();$("metrics").replaceChildren();if($("operation").open)$("operation").close();active=null;}
 async function load(){
  const token=++epoch;
+ $("dashboard").hidden=true; $("status").textContent="A atualizar inventário…";
  try{
  const {data:session,error:sessionError}=await db.auth.getSession();if(sessionError)throw sessionError;
  if(token!==epoch)return;
  if(!session.session){clear();$("logout").hidden=true;$("status").textContent="Inicia sessão na área privada do CamadaZen.";return;}
  const auth=await db.rpc("is_catalog_admin");if(token!==epoch)return;
- if(auth.error||auth.data!==true){clear();$("logout").hidden=false;$("status").textContent="Acesso reservado ao administrador.";return;}
+ if(auth.error)throw auth.error;
+ if(auth.data!==true){clear();$("logout").hidden=false;$("status").textContent="Acesso reservado ao administrador.";return;}
  $("logout").hidden=false;
  const [stock,history]=await Promise.all([db.from("cz_stock_overview").select("*").order("color_name"),db.from("cz_stock_movements").select("id,filament_id,movement_type,quantity_g,created_at,notes").order("created_at",{ascending:false}).limit(100)]);
  if(token!==epoch)return;if(stock.error)throw stock.error;if(history.error)throw history.error;
- rows=stock.data||[];const live=rows.filter(r=>!r.is_archived);
+ authorizedUser=session.session.user.id; rows=stock.data||[];const live=rows.filter(r=>!r.is_archived);
  $("metrics").replaceChildren(...[["Referências",live.length],["Stock registado",fmt(live.reduce((a,r)=>a+Number(r.weight_remaining),0)/1000)+" kg"],["Por confirmar",live.filter(r=>!r.stock_verified).length],["Stock reduzido / esgotado",live.filter(r=>["low_stock","out_of_stock"].includes(r.stock_status)).length]].map(([k,v])=>{const e=el("div",k,"metric");e.append(el("strong",v));return e;}));
  $("history").replaceChildren(...(history.data||[]).map(m=>el("div",new Date(m.created_at).toLocaleString("pt-PT")+" · "+(rows.find(r=>r.filament_id===m.filament_id)?.color_name||"#"+m.filament_id)+" · "+(types[m.movement_type]||m.movement_type)+" · "+fmt(m.quantity_g)+" g"+(m.notes?" · "+m.notes:""),"movement")));
  if(!history.data?.length)$("history").textContent="Ainda não existem movimentos.";
@@ -33,26 +35,26 @@ function render(){
  return a;}));
 }
 function openOperation(r,type,label){
- if(busy)return;active={r,type,request:crypto.randomUUID(),payload:null};$("operation-form").reset();$("operation-title").textContent=label;$("selected").textContent=r.color_name+" · "+fmt(r.weight_remaining)+" g registados";
- $("weight").min=type==="purchase"?"0.01":"0";$("weight").value=type==="purchase"?"":r.weight_remaining;
+ if(busy||!authorizedUser)return;active={r,type,request:crypto.randomUUID(),payload:null,user:authorizedUser};$("operation-form").reset();$("operation-title").textContent=label;$("selected").textContent=r.color_name+" · "+fmt(r.weight_remaining)+" g registados";
+ $("weight").min=type==="purchase"?"0.01":"0";$("weight").value="";
  $("weight-label").firstChild.textContent=type==="purchase"?"Quantidade comprada (g)":"Peso físico medido (g)";
  $("cost-label").hidden=type==="adjust";$("cost").required=type==="purchase";$("notes-label").hidden=type==="initial";$("notes").required=type==="adjust";$("operation-status").textContent="";$("save").disabled=false;
  for(const id of ["weight","cost","notes"])$(id).disabled=false;
  $("operation").showModal();
 }
 $("operation-form").addEventListener("submit",async e=>{
- e.preventDefault();if(!active||busy)return;const op=active;const {r,type,request}=op;
+ e.preventDefault();if(!active||busy||active.user!==authorizedUser)return;const op=active;const {r,type,request}=op;
  if(!op.payload){const weight=Number($("weight").value),cost=$("cost").value===""?null:Number($("cost").value),notes=$("notes").value.trim();
  const base={p_filament_id:r.filament_id,p_request_id:request};
  op.payload=type==="initial"?["cz_initial_stock_adjustment",{...base,p_measured_weight_g:weight,p_initial_cost_kg:cost}]:type==="purchase"?["cz_register_stock_purchase",{...base,p_quantity_g:weight,p_unit_cost_kg:cost,p_notes:notes||null}]:["cz_adjust_stock",{...base,p_measured_weight_g:weight,p_notes:notes}];}
  busy=true;$("save").disabled=true;$("cancel").disabled=true;for(const id of ["weight","cost","notes"])$(id).disabled=true;
  try{const result=await db.rpc(...op.payload);if(result.error)throw result.error;if(active===op){$("operation").close();active=null;await load();}}
- catch(err){if(active===op)$("operation-status").textContent="Não foi possível confirmar: "+err.message+". Podes repetir o mesmo pedido ou fechar e atualizar o inventário antes de iniciar outro.";}
+ catch(err){if(active===op){$("operation-status").textContent="Não foi possível confirmar: "+err.message+". Se houve falha de ligação, repete o mesmo pedido. Antes de iniciar outro, verifica o histórico."; if(/^(22|23|P0001)/.test(err.code||"")){op.payload=null;op.request=crypto.randomUUID();for(const id of ["weight","cost","notes"])$(id).disabled=false;}}}
  finally{busy=false;$("save").disabled=false;$("cancel").disabled=false;}
 });
 $("operation").addEventListener("cancel",e=>{if(busy)e.preventDefault();});
 $("cancel").onclick=()=>{if(!busy){$("operation").close();active=null;load();}};
-$("search").oninput=render;$("refresh").onclick=load;
+$("search").oninput=render;$("refresh").onclick=load;$("retry").onclick=load;
 $("logout").onclick=async()=>{clear();await db.auth.signOut();location.href="index.html#admin";};
-db.auth.onAuthStateChange((event,session)=>{if(!session){clear();$("status").textContent="Inicia sessão na área privada do CamadaZen.";}else if(event==="SIGNED_IN")setTimeout(load,0);});
+db.auth.onAuthStateChange((event,session)=>{if(!session){clear();$("logout").hidden=true;$("status").textContent="Inicia sessão na área privada do CamadaZen.";}else if(event==="SIGNED_IN"&&session.user.id!==authorizedUser){clear();setTimeout(load,0);}});
 load();
