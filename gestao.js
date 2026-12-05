@@ -7,7 +7,7 @@ const el = (tag,text,cls) => {const e=document.createElement(tag);e.textContent=
 const states={archived:"Arquivado",unverified:"Por confirmar",out_of_stock:"Sem stock",low_stock:"Stock reduzido",available:"Disponível"};
 const types={initial_adjustment:"Acerto inicial",purchase:"Compra",manual_adjustment:"Ajuste manual",production:"Produção",waste:"Desperdício"};
 let rows=[],active=null,busy=false,epoch=0,authorizedUser=null;
-function clear(){epoch++;authorizedUser=null;rows=[];$("dashboard").hidden=true;$("inventory").replaceChildren();$("history").replaceChildren();$("metrics").replaceChildren();if($("operation").open)$("operation").close();active=null;}
+function clear(){epoch++;authorizedUser=null;rows=[];$("operations").hidden=true;$("customers").replaceChildren();$("orders").replaceChildren();$("dashboard").hidden=true;$("inventory").replaceChildren();$("history").replaceChildren();$("metrics").replaceChildren();if($("operation").open)$("operation").close();active=null;}
 async function load(){
  const token=++epoch;
  $("dashboard").hidden=true; $("status").textContent="A atualizar inventário…";
@@ -15,10 +15,14 @@ async function load(){
  const {data:session,error:sessionError}=await db.auth.getSession();if(sessionError)throw sessionError;
  if(token!==epoch)return;
  if(!session.session){clear();$("logout").hidden=true;$("status").textContent="Inicia sessão na área privada do CamadaZen.";return;}
- const auth=await db.rpc("is_catalog_admin");if(token!==epoch)return;
+ const auth=await db.rpc("cz_current_role");if(token!==epoch)return;
  if(auth.error)throw auth.error;
- if(auth.data!==true){clear();$("logout").hidden=false;$("status").textContent="Acesso reservado ao administrador.";return;}
+ if(!["admin","operator"].includes(auth.data)){clear();$("logout").hidden=false;$("status").textContent="Acesso não autorizado.";return;}
  $("logout").hidden=false;
+ authorizedUser=session.session.user.id;
+ await loadCommercial(token);
+ if(token!==epoch)return;
+ if(auth.data==="operator"){$("dashboard").hidden=true;$("status").textContent=readOnly?"Modo de teste local — apenas leitura.":"Área de operações.";return;}
  const [stock,history]=await Promise.all([db.from("cz_stock_overview").select("*").order("color_name"),db.from("cz_stock_movements").select("id,filament_id,movement_type,quantity_g,created_at,notes").order("created_at",{ascending:false}).limit(100)]);
  if(token!==epoch)return;if(stock.error)throw stock.error;if(history.error)throw history.error;
  authorizedUser=session.session.user.id; rows=stock.data||[];const live=rows.filter(r=>!r.is_archived);
@@ -67,3 +71,20 @@ $("search").oninput=render;$("refresh").onclick=load;$("retry").onclick=load;
 $("logout").onclick=async()=>{clear();await db.auth.signOut();location.href="index.html#admin";};
 db.auth.onAuthStateChange((event,session)=>{if(!session){clear();$("logout").hidden=true;$("status").textContent="Inicia sessão na área privada do CamadaZen.";}else if(event==="SIGNED_IN"&&session.user.id!==authorizedUser){clear();setTimeout(load,0);}});
 load();
+
+async function loadCommercial(token){
+ const [customers,orders]=await Promise.all([
+ db.from("cz_customers").select("id,name").order("name").limit(100),
+ db.from("cz_orders").select("id,customer_id,status,order_date").order("id",{ascending:false}).limit(100)
+ ]);
+ if(token!==epoch)return;
+ if(customers.error||orders.error){$("commercial-status").textContent="Não foi possível consultar operações.";return;}
+ const names=new Map(customers.data.map(c=>[c.id,c.name]));
+ $("customers").replaceChildren(...customers.data.map(c=>el("p",c.name,"movement")));
+ $("orders").replaceChildren(...orders.data.map(o=>el("p","#"+o.id+" · "+(names.get(o.customer_id)||"Cliente #"+o.customer_id)+" · "+({pending:"Pendente",confirmed:"Confirmada",in_production:"Em produção",ready:"Pronta",delivered:"Entregue",cancelled:"Cancelada"}[o.status]||o.status)+" · "+o.order_date,"movement")));
+ if(!customers.data.length)$("customers").textContent="Ainda não existem clientes.";
+ if(!orders.data.length)$("orders").textContent="Ainda não existem encomendas.";
+ $("commercial-status").textContent="Até 100 registos por lista.";
+ $("operations").hidden=false;
+}
+$("commercial-refresh").onclick=load;
