@@ -31,7 +31,13 @@ async function load(){
 function render(){
  const q=$("search").value.trim().toLocaleLowerCase("pt-PT");
  $("inventory").replaceChildren(...rows.filter(r=>[r.brand_name,r.material_name,r.color_name].join(" ").toLocaleLowerCase("pt-PT").includes(q)).map(r=>{
- const a=el("article","");a.append(el("h3",r.color_name),el("p",[r.brand_name,r.material_name].filter(Boolean).join(" · ")),el("p",fmt(r.weight_remaining)+" g · "+(states[r.stock_status]||r.stock_status),"state"),el("p","Custo médio/kg: "+fmt(r.average_cost_kg,4)));
+ const a=el("article","");
+ const ref=String(r.color_reference||"").trim();
+ const valid=/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(ref);
+ const swatch=el("div",valid?"":"Cor sem referência",valid?"swatch":"swatch unknown");
+ if(valid){swatch.style.backgroundColor=ref;swatch.setAttribute("role","img");swatch.setAttribute("aria-label","Amostra de cor "+ref);swatch.title=ref;}
+ a.append(swatch);
+ a.append(el("h3",r.color_name),el("p",[r.brand_name,r.material_name].filter(Boolean).join(" · ")),el("p",fmt(r.weight_remaining)+" g · "+(states[r.stock_status]||r.stock_status),"state "+r.stock_status),el("p","Custo médio/kg: "+(r.average_cost_kg==null?"Desconhecido":fmt(r.average_cost_kg,4)+" €")));
  if(!r.is_archived){for(const [type,label] of r.stock_verified?[["purchase","Registar compra"],["adjust","Ajustar stock"]]:[["initial","Confirmar inventário"]]){const b=el("button",label);b.type="button";b.onclick=()=>openOperation(r,type,label);a.append(b);}}
  return a;}));
 }
@@ -39,6 +45,7 @@ function openOperation(r,type,label){
  if(busy||!authorizedUser)return;active={r,type,request:crypto.randomUUID(),payload:null,user:authorizedUser};$("operation-form").reset();$("operation-title").textContent=label;$("selected").textContent=r.color_name+" · "+fmt(r.weight_remaining)+" g registados";
  $("weight").min=type==="purchase"?"0.01":"0";$("weight").value="";
  $("weight-label").firstChild.textContent=type==="purchase"?"Quantidade comprada (g)":"Peso físico medido (g)";
+ $("cost-label").firstChild.textContent=type==="initial"?"Custo inicial (€/kg) — facultativo":"Custo de compra (€/kg)";
  $("cost-label").hidden=type==="adjust";$("cost").required=type==="purchase";$("notes-label").hidden=type==="initial";$("notes").required=type==="adjust";$("operation-status").textContent="";$("save").disabled=false;
  for(const id of ["weight","cost","notes"])$(id).disabled=false;
  $("operation").showModal();
