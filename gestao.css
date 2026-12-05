@@ -54,3 +54,5 @@ article .state.out_of_stock{color:#ff9292}
 #commercial-status{color:var(--muted)}
 #commercial-write-status{color:var(--orange)}
 @media(max-width:550px){#operations form{grid-template-columns:1fr}#operations details{padding:0 .8rem}}
+
+.daily-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px;margin:16px 0}.daily-card{background:#161616;border:1px solid #333;border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:8px}.daily-card strong{font-size:1.55rem;color:var(--green,#c2f078)}.daily-card span{font-size:.85rem}#daily-note{color:var(--orange,#f4a35b)}#daily-list{max-height:360px;overflow:auto;margin:12px 0 24px}
