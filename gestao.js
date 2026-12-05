@@ -1,5 +1,6 @@
 "use strict";
 const db = window.supabase.createClient("https://zvcifolrildgandjfkzy.supabase.co","sb_publishable_MX6RLJjYE1GzTom9Ath_Uw_AXPPOqPK");
+const readOnly = ["localhost","127.0.0.1","[::1]"].includes(location.hostname);
 const $ = id => document.getElementById(id);
 const fmt = (n,d=2) => n == null ? "Desconhecido" : Number(n).toLocaleString("pt-PT",{minimumFractionDigits:d,maximumFractionDigits:d});
 const el = (tag,text,cls) => {const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e;};
@@ -24,7 +25,7 @@ async function load(){
  $("metrics").replaceChildren(...[["Referências",live.length],["Stock registado",fmt(live.reduce((a,r)=>a+Number(r.weight_remaining),0)/1000)+" kg"],["Por confirmar",live.filter(r=>!r.stock_verified).length],["Stock reduzido / esgotado",live.filter(r=>["low_stock","out_of_stock"].includes(r.stock_status)).length]].map(([k,v])=>{const e=el("div",k,"metric");e.append(el("strong",v));return e;}));
  $("history").replaceChildren(...(history.data||[]).map(m=>el("div",new Date(m.created_at).toLocaleString("pt-PT")+" · "+(rows.find(r=>r.filament_id===m.filament_id)?.color_name||"#"+m.filament_id)+" · "+(types[m.movement_type]||m.movement_type)+" · "+fmt(m.quantity_g)+" g"+(m.notes?" · "+m.notes:""),"movement")));
  if(!history.data?.length)$("history").textContent="Ainda não existem movimentos.";
- render();$("dashboard").hidden=false;$("status").textContent="Inventário atualizado.";
+ render();$("dashboard").hidden=false;$("status").textContent=readOnly?"Modo de teste local — apenas leitura.":"Inventário atualizado.";
  }catch(e){if(token!==epoch)return;clear();$("status").textContent="Não foi possível carregar a gestão: "+e.message;}
 }
 function render(){
@@ -43,7 +44,8 @@ function openOperation(r,type,label){
  $("operation").showModal();
 }
 $("operation-form").addEventListener("submit",async e=>{
- e.preventDefault();if(!active||busy||active.user!==authorizedUser)return;const op=active;const {r,type,request}=op;
+ e.preventDefault();if(readOnly){$("operation-status").textContent="Modo de teste local: nenhuma alteração enviada.";return;}
+ if(!active||busy||active.user!==authorizedUser)return;const op=active;const {r,type,request}=op;
  if(!op.payload){const weight=Number($("weight").value),cost=$("cost").value===""?null:Number($("cost").value),notes=$("notes").value.trim();
  const base={p_filament_id:r.filament_id,p_request_id:request};
  op.payload=type==="initial"?["cz_initial_stock_adjustment",{...base,p_measured_weight_g:weight,p_initial_cost_kg:cost}]:type==="purchase"?["cz_register_stock_purchase",{...base,p_quantity_g:weight,p_unit_cost_kg:cost,p_notes:notes||null}]:["cz_adjust_stock",{...base,p_measured_weight_g:weight,p_notes:notes}];}
