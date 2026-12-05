@@ -7,7 +7,8 @@ const el = (tag,text,cls) => {const e=document.createElement(tag);e.textContent=
 const states={archived:"Arquivado",unverified:"Por confirmar",out_of_stock:"Sem stock",low_stock:"Stock reduzido",available:"Disponível"};
 const types={initial_adjustment:"Acerto inicial",purchase:"Compra",manual_adjustment:"Ajuste manual",production:"Produção",waste:"Desperdício"};
 let rows=[],active=null,busy=false,epoch=0,authorizedUser=null;
-function clear(){$("delivery-lines").textContent="Seleciona uma encomenda.";epoch++;authorizedUser=null;rows=[];$("operations").hidden=true;$("customers").replaceChildren();$("orders").replaceChildren();$("order-customer").replaceChildren();$("new-customer").reset();$("new-order").reset();$("new-item").reset();$("item-order").replaceChildren();$("order-items").replaceChildren();$("deliveries").replaceChildren();$("payments").replaceChildren();$("commercial-summary").replaceChildren();$("payment-order").replaceChildren();$("new-payment").reset();$("status-order").replaceChildren();$("delivery-order").replaceChildren();$("order-status-form").reset();$("new-delivery").reset();$("commercial-write-status").textContent="";$("dashboard").hidden=true;$("inventory").replaceChildren();$("history").replaceChildren();$("metrics").replaceChildren();if($("operation").open)$("operation").close();active=null;}
+let customerRecords=[];
+function clear(){customerRecords=[];$("customer-edit").replaceChildren(new Option("Novo cliente",""));$("customer-save").textContent="Registar cliente";$("delivery-lines").textContent="Seleciona uma encomenda.";epoch++;authorizedUser=null;rows=[];$("operations").hidden=true;$("customers").replaceChildren();$("orders").replaceChildren();$("order-customer").replaceChildren();$("new-customer").reset();$("new-order").reset();$("new-item").reset();$("item-order").replaceChildren();$("order-items").replaceChildren();$("deliveries").replaceChildren();$("payments").replaceChildren();$("commercial-summary").replaceChildren();$("payment-order").replaceChildren();$("new-payment").reset();$("status-order").replaceChildren();$("delivery-order").replaceChildren();$("order-status-form").reset();$("new-delivery").reset();$("commercial-write-status").textContent="";$("dashboard").hidden=true;$("inventory").replaceChildren();$("history").replaceChildren();$("metrics").replaceChildren();if($("operation").open)$("operation").close();active=null;}
 async function load(){
  clear();
  const token=epoch;
@@ -75,7 +76,7 @@ load();
 
 async function loadCommercial(token){
  const [customers,orders,items,deliveries,payments]=await Promise.all([
- db.from("cz_customers").select("id,name,phone,email,address,notes").order("name").limit(100),
+ db.from("cz_customers").select("id,name,phone,email,address,notes,street,door_number,floor_unit,postal_code,city,country").order("name").limit(100),
  db.from("cz_orders").select("id,customer_id,status,order_date,due_date,notes").order("id",{ascending:false}).limit(100),
  db.from("cz_order_items").select("id,order_id,item_name,quantity,unit_price,material_name,color_name,customization").order("id",{ascending:false}).limit(100),
  db.from("cz_deliveries").select("id,order_id,delivery_date,delivery_method,tracking_number,received_by,notes").order("id",{ascending:false}).limit(100),
@@ -83,6 +84,8 @@ async function loadCommercial(token){
  ]);
  if(token!==epoch)return;
  if(customers.error||orders.error||items.error||deliveries.error||payments.error)throw (customers.error||orders.error||items.error||deliveries.error||payments.error);
+ customerRecords=customers.data;
+ $("customer-edit").replaceChildren(new Option("Novo cliente",""),...customerRecords.map(c=>new Option(c.name,String(c.id))));
  const names=new Map(customers.data.map(c=>[c.id,c.name]));
  $("order-customer").replaceChildren(new Option("Selecionar cliente",""),...customers.data.map(c=>new Option(c.name,String(c.id))));
  $("customers").replaceChildren(...customers.data.map(c=>el("p",[c.name,c.phone,c.email,c.address,c.notes].filter(Boolean).join(" · "),"movement")));
@@ -124,7 +127,9 @@ async function saveCommercial(event,table,payload,updateId=null){
  try{
  const session=await db.auth.getSession();
  if(session.error||session.data.session?.user.id!==user||token!==epoch)throw new Error("Sessão alterada. Volta a iniciar sessão.");
- const result=updateId===null?await db.from(table).insert(payload):await db.from(table).update(payload).eq("id",updateId).not("status","in","(delivered,cancelled)").select("id").single();
+ let result;
+ if(updateId===null)result=await db.from(table).insert(payload);
+ else {let query=db.from(table).update(payload).eq("id",updateId);if(table==="cz_orders")query=query.not("status","in","(delivered,cancelled)");result=await query.select("id").single();}
  if(result.error)throw result.error;
  if(token!==epoch)return;
  form.reset();
@@ -133,13 +138,22 @@ async function saveCommercial(event,table,payload,updateId=null){
  }catch(e){if(token===epoch)status.textContent="Não foi possível confirmar o registo: "+e.message+". Verifica a lista antes de repetir.";}
  finally{commercialBusy=false;buttons.forEach(b=>b.disabled=false);}
 }
+$("customer-edit").onchange=()=>{
+ const id=$("customer-edit").value,form=$("new-customer"),c=customerRecords.find(r=>String(r.id)===id);
+ form.reset();$("customer-edit").value=id;
+ $("customer-save").textContent=c?"Guardar alterações":"Registar cliente";
+ form.querySelector(".form-feedback").textContent="";
+ if(!c)return;
+ for(const [field,col] of Object.entries({name:"name",phone:"phone",email:"email",street:"street",door:"door_number",floor:"floor_unit",postal:"postal_code",city:"city",country:"country",notes:"notes"}))form.elements.namedItem(field).value=c[col]??"";
+ if(c.address&&!c.street&&!c.door_number&&!c.floor_unit&&!c.postal_code&&!c.city){form.elements.namedItem("street").value=c.address;form.querySelector(".form-feedback").textContent="Morada antiga: confirma e separa os campos antes de guardar.";}
+};
 $("new-customer").onsubmit=e=>{
  const name=e.currentTarget.elements.namedItem("name").value.trim();
  if(!name){e.preventDefault();e.currentTarget.querySelector(".form-feedback").textContent="Indica o nome do cliente.";return;}
  const f=new FormData(e.currentTarget);
  const val=k=>String(f.get(k)||"").trim();
  const address=[ [val("street"),val("door")].filter(Boolean).join(", "),val("floor"),[val("postal"),val("city")].filter(Boolean).join(" "),val("country") ].filter(Boolean).join("\n");
- saveCommercial(e,"cz_customers",{name,address:address||null,street:val("street")||null,door_number:val("door")||null,floor_unit:val("floor")||null,postal_code:val("postal")||null,city:val("city")||null,country:val("country")||null,...Object.fromEntries(["phone","email","notes"].map(k=>[k,val(k)||null]))});
+ saveCommercial(e,"cz_customers",{name,address:address||null,street:val("street")||null,door_number:val("door")||null,floor_unit:val("floor")||null,postal_code:val("postal")||null,city:val("city")||null,country:val("country")||null,...Object.fromEntries(["phone","email","notes"].map(k=>[k,val(k)||null]))},$("customer-edit").value||null);
 };
 $("new-order").onsubmit=e=>{
  const customer_id=e.currentTarget.elements.namedItem("customer").value;
