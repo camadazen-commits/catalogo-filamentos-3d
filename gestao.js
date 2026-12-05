@@ -9,8 +9,9 @@ const types={initial_adjustment:"Acerto inicial",purchase:"Compra",manual_adjust
 let rows=[],active=null,busy=false,epoch=0,authorizedUser=null;
 function clear(){epoch++;authorizedUser=null;rows=[];$("operations").hidden=true;$("customers").replaceChildren();$("orders").replaceChildren();$("order-customer").replaceChildren();$("new-customer").reset();$("new-order").reset();$("new-item").reset();$("item-order").replaceChildren();$("order-items").replaceChildren();$("deliveries").replaceChildren();$("payments").replaceChildren();$("commercial-summary").replaceChildren();$("payment-order").replaceChildren();$("new-payment").reset();$("status-order").replaceChildren();$("delivery-order").replaceChildren();$("order-status-form").reset();$("new-delivery").reset();$("commercial-write-status").textContent="";$("dashboard").hidden=true;$("inventory").replaceChildren();$("history").replaceChildren();$("metrics").replaceChildren();if($("operation").open)$("operation").close();active=null;}
 async function load(){
- const token=++epoch;
- $("dashboard").hidden=true; $("status").textContent="A atualizar inventário…";
+ clear();
+ const token=epoch;
+ $("status").textContent="A atualizar gestão…";
  try{
  const {data:session,error:sessionError}=await db.auth.getSession();if(sessionError)throw sessionError;
  if(token!==epoch)return;
@@ -81,7 +82,7 @@ async function loadCommercial(token){
  db.from("cz_payments").select("id,order_id,amount,payment_date,payment_method,reference,notes").order("id",{ascending:false}).limit(100)
  ]);
  if(token!==epoch)return;
- if(customers.error||orders.error||items.error||deliveries.error||payments.error){$("commercial-status").textContent="Não foi possível consultar operações.";return;}
+ if(customers.error||orders.error||items.error||deliveries.error||payments.error)throw (customers.error||orders.error||items.error||deliveries.error||payments.error);
  const names=new Map(customers.data.map(c=>[c.id,c.name]));
  $("order-customer").replaceChildren(new Option("Selecionar cliente",""),...customers.data.map(c=>new Option(c.name,String(c.id))));
  $("customers").replaceChildren(...customers.data.map(c=>el("p",[c.name,c.phone,c.email,c.address,c.notes].filter(Boolean).join(" · "),"movement")));
@@ -127,8 +128,8 @@ async function saveCommercial(event,table,payload,updateId=null){
  if(result.error)throw result.error;
  if(token!==epoch)return;
  form.reset();
- status.textContent="Registo criado.";
  await load();
+ if(authorizedUser===user)status.textContent="Registo confirmado.";
  }catch(e){if(token===epoch)status.textContent="Não foi possível confirmar o registo: "+e.message+". Verifica a lista antes de repetir.";}
  finally{commercialBusy=false;buttons.forEach(b=>b.disabled=false);}
 }
