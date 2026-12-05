@@ -280,7 +280,7 @@ function setAdminState(user) {
 async function loadAdminFilaments() {
   const list=$("#admin-filament-list");
   list.textContent="A carregar inventário…";
-  const {data,error}=await client.from("filaments").select("id,brand_id,material_id,color_name,color_reference,photo_url,weight_total,weight_remaining,is_public,brands(name),materials(name)").order("created_at",{ascending:false});
+  const {data,error}=await client.from("filaments").select("id,brand_id,material_id,color_name,color_reference,photo_url,weight_total,weight_remaining,is_public,brands(name),materials(name)").eq("is_archived",false).order("created_at",{ascending:false});
   if(error){list.textContent="Não foi possível carregar o inventário: "+error.message;return;}
   adminFilaments=data||[];selectedIds.clear();renderAdminList();
   const {data:brands}=await client.from("brands").select("name").order("name");
@@ -309,13 +309,9 @@ function renderAdminList() {
     const publish=document.createElement("button");publish.type="button";publish.className="secondary-button";publish.textContent=item.is_public?"Ocultar":"Publicar";
     publish.addEventListener("click",()=>updateFilament(item.id,{is_public:!item.is_public}));
     const weight=document.createElement("button");weight.type="button";weight.className="secondary-button";weight.textContent="Alterar peso";
-    weight.addEventListener("click",async()=>{
-      const value=prompt("Peso restante em gramas:",String(item.weight_remaining));
-      if(value===null)return;const n=Number(value);
-      if(!Number.isInteger(n)||n<0||n>item.weight_total){alert("Indica um número inteiro entre 0 e o peso inicial.");return;}
-      await updateFilament(item.id,{weight_remaining:n});
-    });
-    const remove=document.createElement("button");remove.type="button";remove.className="secondary-button delete-button";remove.textContent="Eliminar";
+    weight.textContent="Gerir stock";
+    weight.addEventListener("click",()=>{location.href="gestao.html";});
+    const remove=document.createElement("button");remove.type="button";remove.className="secondary-button delete-button";remove.textContent="Arquivar";
     remove.addEventListener("click",()=>deleteFilament(item));
     actions.append(publish,weight,remove);row.append(actions);list.append(row);
   });
@@ -328,10 +324,10 @@ async function updateFilament(id,changes) {
 }
 
 async function deleteFilament(item) {
-  const confirmed=confirm(`Tens a certeza de que queres eliminar o filamento "${item.color_name}"? Esta ação não pode ser desfeita.`);
-  if(!confirmed)return;
-  const {error}=await client.from("filaments").delete().eq("id",item.id);
-  if(error){alert("Não foi possível eliminar o filamento: "+error.message);return;}
+  if(["localhost","127.0.0.1","[::1]"].includes(location.hostname)){alert("Modo de teste local: nenhuma alteração enviada.");return;}
+  if(!confirm(`Arquivar o filamento "${item.color_name}"? Será ocultado do catálogo e o histórico será preservado.`))return;
+  const {error}=await client.rpc("cz_set_filament_archived",{p_filament_id:item.id,p_archived:true});
+  if(error){alert("Não foi possível arquivar: "+error.message);return;}
   selectedIds.delete(item.id);
   await loadAdminFilaments();
   await loadPublicCatalog();
