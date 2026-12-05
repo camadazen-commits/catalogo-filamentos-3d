@@ -271,10 +271,30 @@ async function loadPublicCatalog() {
   }
 }
 
-function setAdminState(user) {
-  $("#admin-login").hidden=!!user;
-  $("#admin-dashboard").hidden=!user;
-  if(user){$("#admin-user").textContent="Sessão iniciada: "+user.email;loadAdminFilaments();}
+let adminStateEpoch=0;
+async function setAdminState(user) {
+  const token=++adminStateEpoch;
+  $("#admin-dashboard").hidden=true;
+  $("#admin-login").hidden=false;
+  if(!user)return;
+  $("#login-message").textContent="A verificar permissões…";
+  try {
+    const {data,error}=await client.rpc("cz_current_role");
+    if(token!==adminStateEpoch)return;
+    if(error)throw error;
+    if(data==="operator"){location.replace("gestao.html");return;}
+    if(data!=="admin"){
+      await client.auth.signOut();
+      $("#login-message").textContent="Conta sem autorização para a área privada.";
+      return;
+    }
+    $("#admin-login").hidden=true;
+    $("#admin-dashboard").hidden=false;
+    $("#admin-user").textContent="Sessão iniciada: "+user.email;
+    loadAdminFilaments();
+  } catch(error) {
+    if(token===adminStateEpoch)$("#login-message").textContent="Não foi possível verificar as permissões. Tenta novamente.";
+  }
 }
 
 async function loadAdminFilaments() {
