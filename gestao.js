@@ -7,7 +7,7 @@ const el = (tag,text,cls) => {const e=document.createElement(tag);e.textContent=
 const states={archived:"Arquivado",unverified:"Por confirmar",out_of_stock:"Sem stock",low_stock:"Stock reduzido",available:"Disponível"};
 const types={initial_adjustment:"Acerto inicial",purchase:"Compra",manual_adjustment:"Ajuste manual",production:"Produção",waste:"Desperdício"};
 let rows=[],active=null,busy=false,epoch=0,authorizedUser=null;
-function clear(){epoch++;authorizedUser=null;rows=[];$("operations").hidden=true;$("customers").replaceChildren();$("orders").replaceChildren();$("order-customer").replaceChildren();$("new-customer").reset();$("new-order").reset();$("new-item").reset();$("item-order").replaceChildren();$("order-items").replaceChildren();$("commercial-write-status").textContent="";$("dashboard").hidden=true;$("inventory").replaceChildren();$("history").replaceChildren();$("metrics").replaceChildren();if($("operation").open)$("operation").close();active=null;}
+function clear(){epoch++;authorizedUser=null;rows=[];$("operations").hidden=true;$("customers").replaceChildren();$("orders").replaceChildren();$("order-customer").replaceChildren();$("new-customer").reset();$("new-order").reset();$("new-item").reset();$("item-order").replaceChildren();$("order-items").replaceChildren();$("deliveries").replaceChildren();$("status-order").replaceChildren();$("delivery-order").replaceChildren();$("order-status-form").reset();$("new-delivery").reset();$("commercial-write-status").textContent="";$("dashboard").hidden=true;$("inventory").replaceChildren();$("history").replaceChildren();$("metrics").replaceChildren();if($("operation").open)$("operation").close();active=null;}
 async function load(){
  const token=++epoch;
  $("dashboard").hidden=true; $("status").textContent="A atualizar inventário…";
@@ -73,13 +73,14 @@ db.auth.onAuthStateChange((event,session)=>{if(!session){clear();$("logout").hid
 load();
 
 async function loadCommercial(token){
- const [customers,orders,items]=await Promise.all([
+ const [customers,orders,items,deliveries]=await Promise.all([
  db.from("cz_customers").select("id,name,phone,email,address,notes").order("name").limit(100),
  db.from("cz_orders").select("id,customer_id,status,order_date,due_date,notes").order("id",{ascending:false}).limit(100),
- db.from("cz_order_items").select("id,order_id,item_name,quantity,unit_price,material_name,color_name,customization").order("id",{ascending:false}).limit(100)
+ db.from("cz_order_items").select("id,order_id,item_name,quantity,unit_price,material_name,color_name,customization").order("id",{ascending:false}).limit(100),
+ db.from("cz_deliveries").select("id,order_id,delivery_date,delivery_method,tracking_number,received_by,notes").order("id",{ascending:false}).limit(100)
  ]);
  if(token!==epoch)return;
- if(customers.error||orders.error||items.error){$("commercial-status").textContent="Não foi possível consultar operações.";return;}
+ if(customers.error||orders.error||items.error||deliveries.error){$("commercial-status").textContent="Não foi possível consultar operações.";return;}
  const names=new Map(customers.data.map(c=>[c.id,c.name]));
  $("order-customer").replaceChildren(new Option("Selecionar cliente",""),...customers.data.map(c=>new Option(c.name,String(c.id))));
  $("customers").replaceChildren(...customers.data.map(c=>el("p",[c.name,c.phone,c.email,c.address,c.notes].filter(Boolean).join(" · "),"movement")));
@@ -87,6 +88,9 @@ async function loadCommercial(token){
  $("item-order").replaceChildren(new Option("Selecionar encomenda",""),...orders.data.filter(o=>!["delivered","cancelled"].includes(o.status)).map(o=>new Option("#"+o.id+" · "+(names.get(o.customer_id)||"Cliente #"+o.customer_id),String(o.id))));
  $("order-items").replaceChildren(...items.data.map(i=>el("p","#"+i.order_id+" · "+i.item_name+" · "+i.quantity+" × "+fmt(i.unit_price)+" € · "+[i.material_name,i.color_name,i.customization].filter(Boolean).join(" · "),"movement")));
  if(!items.data.length)$("order-items").textContent="Ainda não existem artigos.";
+ for(const id of ["status-order","delivery-order"]) $(id).replaceChildren(new Option("Selecionar encomenda",""),...orders.data.filter(o=>!["delivered","cancelled"].includes(o.status)).map(o=>new Option("#"+o.id+" · "+(names.get(o.customer_id)||"Cliente #"+o.customer_id),String(o.id))));
+ $("deliveries").replaceChildren(...deliveries.data.map(d=>el("p",["#"+d.order_id,d.delivery_date,d.delivery_method,d.tracking_number,d.received_by,d.notes].filter(Boolean).join(" · "),"movement")));
+ if(!deliveries.data.length)$("deliveries").textContent="Ainda não existem entregas.";
  if(!customers.data.length)$("customers").textContent="Ainda não existem clientes.";
  if(!orders.data.length)$("orders").textContent="Ainda não existem encomendas.";
  $("commercial-status").textContent="Até 100 registos por lista.";
@@ -95,7 +99,7 @@ async function loadCommercial(token){
 $("commercial-refresh").onclick=load;
 
 let commercialBusy=false;
-async function saveCommercial(event,table,payload){
+async function saveCommercial(event,table,payload,updateId=null){
  event.preventDefault();
  const status=$("commercial-write-status");
  if(readOnly){status.textContent="Modo de teste local: nenhuma alteração enviada.";return;}
@@ -107,7 +111,7 @@ async function saveCommercial(event,table,payload){
  try{
  const session=await db.auth.getSession();
  if(session.error||session.data.session?.user.id!==user||token!==epoch)throw new Error("Sessão alterada. Volta a iniciar sessão.");
- const result=await db.from(table).insert(payload);
+ const result=updateId===null?await db.from(table).insert(payload):await db.from(table).update(payload).eq("id",updateId).not("status","in","(delivered,cancelled)").select("id").single();
  if(result.error)throw result.error;
  if(token!==epoch)return;
  form.reset();
@@ -133,4 +137,15 @@ $("new-item").onsubmit=e=>{
  const f=new FormData(e.currentTarget),order_id=String(f.get("order")),item_name=String(f.get("item_name")).trim(),quantity=Number(f.get("quantity")),unit_price=Number(f.get("unit_price"));
  if(!/^\d+$/.test(order_id)||!item_name||!Number.isInteger(quantity)||quantity<1||!Number.isFinite(unit_price)||unit_price<0){e.preventDefault();$("commercial-write-status").textContent="Verifica os dados do artigo.";return;}
  saveCommercial(e,"cz_order_items",{order_id,item_name,quantity,unit_price,...Object.fromEntries(["material_name","color_name","customization"].map(k=>[k,String(f.get(k)||"").trim()||null]))});
+};
+
+$("order-status-form").onsubmit=e=>{
+ const f=new FormData(e.currentTarget),id=String(f.get("order")),status=String(f.get("status"));
+ if(!/^\d+$/.test(id)||!["pending","confirmed","in_production","ready","cancelled"].includes(status)){e.preventDefault();return;}
+ saveCommercial(e,"cz_orders",{status,updated_at:new Date().toISOString()},id);
+};
+$("new-delivery").onsubmit=e=>{
+ const f=new FormData(e.currentTarget),order_id=String(f.get("order")),delivery_date=String(f.get("delivery_date"));
+ if(!/^\d+$/.test(order_id)||!/^\d{4}-\d{2}-\d{2}$/.test(delivery_date)){e.preventDefault();return;}
+ saveCommercial(e,"cz_deliveries",{order_id,delivery_date,...Object.fromEntries(["delivery_method","tracking_number","received_by","notes"].map(k=>[k,String(f.get(k)||"").trim()||null]))});
 };
