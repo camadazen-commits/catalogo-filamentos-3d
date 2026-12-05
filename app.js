@@ -1,7 +1,19 @@
 // Catálogo público e administração privada através do Supabase.
 const SUPABASE_URL = "https://zvcifolrildgandjfkzy.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_MX6RLJjYE1GzTom9Ath_Uw_AXPPOqPK";
-const client = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+const localPreview = ["localhost","127.0.0.1","[::1]"].includes(location.hostname);
+const client = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+  global: {fetch: (input, init) => {
+    const url = new URL(typeof input==="string"?input:input.url||String(input),location.href);
+    const method = (init?.method || input?.method || "GET").toUpperCase();
+    if(localPreview && !["GET","HEAD","OPTIONS"].includes(method) &&
+       !url.pathname.startsWith("/auth/v1/") &&
+       url.pathname!=="/rest/v1/rpc/cz_current_role"){
+      return Promise.resolve(new Response(JSON.stringify({message:"Modo de teste local: escrita bloqueada."}),{status:403,headers:{"Content-Type":"application/json"}}));
+    }
+    return window.fetch(input,init);
+  }}
+});
 
 const $ = (selector) => document.querySelector(selector);
 const searchInput = $("#search");
@@ -645,5 +657,5 @@ $(".admin-link")?.addEventListener("click", event => {
 if (window.location.hash === "#admin") revealAdminSection();
 
 client.auth.getSession().then(({data})=>setAdminState(data.session?.user||null));
-client.auth.onAuthStateChange((_event,session)=>setAdminState(session?.user||null));
+client.auth.onAuthStateChange((_event,session)=>{setTimeout(()=>setAdminState(session?.user||null),0);});
 loadPublicCatalog();
