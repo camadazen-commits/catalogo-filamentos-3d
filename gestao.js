@@ -7,7 +7,7 @@ const el = (tag,text,cls) => {const e=document.createElement(tag);e.textContent=
 const states={archived:"Arquivado",unverified:"Por confirmar",out_of_stock:"Sem stock",low_stock:"Stock reduzido",available:"Disponível"};
 const types={initial_adjustment:"Acerto inicial",purchase:"Compra",manual_adjustment:"Ajuste manual",production:"Produção",waste:"Desperdício"};
 let rows=[],active=null,busy=false,epoch=0,authorizedUser=null;
-function clear(){epoch++;authorizedUser=null;rows=[];$("operations").hidden=true;$("customers").replaceChildren();$("orders").replaceChildren();$("dashboard").hidden=true;$("inventory").replaceChildren();$("history").replaceChildren();$("metrics").replaceChildren();if($("operation").open)$("operation").close();active=null;}
+function clear(){epoch++;authorizedUser=null;rows=[];$("operations").hidden=true;$("customers").replaceChildren();$("orders").replaceChildren();$("order-customer").replaceChildren();$("new-customer").reset();$("commercial-write-status").textContent="";$("dashboard").hidden=true;$("inventory").replaceChildren();$("history").replaceChildren();$("metrics").replaceChildren();if($("operation").open)$("operation").close();active=null;}
 async function load(){
  const token=++epoch;
  $("dashboard").hidden=true; $("status").textContent="A atualizar inventário…";
@@ -80,6 +80,7 @@ async function loadCommercial(token){
  if(token!==epoch)return;
  if(customers.error||orders.error){$("commercial-status").textContent="Não foi possível consultar operações.";return;}
  const names=new Map(customers.data.map(c=>[c.id,c.name]));
+ $("order-customer").replaceChildren(new Option("Selecionar cliente",""),...customers.data.map(c=>new Option(c.name,String(c.id))));
  $("customers").replaceChildren(...customers.data.map(c=>el("p",c.name,"movement")));
  $("orders").replaceChildren(...orders.data.map(o=>el("p","#"+o.id+" · "+(names.get(o.customer_id)||"Cliente #"+o.customer_id)+" · "+({pending:"Pendente",confirmed:"Confirmada",in_production:"Em produção",ready:"Pronta",delivered:"Entregue",cancelled:"Cancelada"}[o.status]||o.status)+" · "+o.order_date,"movement")));
  if(!customers.data.length)$("customers").textContent="Ainda não existem clientes.";
@@ -88,3 +89,36 @@ async function loadCommercial(token){
  $("operations").hidden=false;
 }
 $("commercial-refresh").onclick=load;
+
+let commercialBusy=false;
+async function saveCommercial(event,table,payload){
+ event.preventDefault();
+ const status=$("commercial-write-status");
+ if(readOnly){status.textContent="Modo de teste local: nenhuma alteração enviada.";return;}
+ if(commercialBusy||!authorizedUser||$("operations").hidden)return;
+ const user=authorizedUser, token=epoch, form=event.currentTarget;
+ commercialBusy=true;
+ const buttons=[...document.querySelectorAll("#operations button")];
+ buttons.forEach(b=>b.disabled=true);
+ try{
+ const session=await db.auth.getSession();
+ if(session.error||session.data.session?.user.id!==user||token!==epoch)throw new Error("Sessão alterada. Volta a iniciar sessão.");
+ const result=await db.from(table).insert(payload);
+ if(result.error)throw result.error;
+ if(token!==epoch)return;
+ form.reset();
+ status.textContent="Registo criado.";
+ await load();
+ }catch(e){if(token===epoch)status.textContent="Não foi possível confirmar o registo: "+e.message+". Verifica a lista antes de repetir.";}
+ finally{commercialBusy=false;buttons.forEach(b=>b.disabled=false);}
+}
+$("new-customer").onsubmit=e=>{
+ const name=e.currentTarget.elements.namedItem("name").value.trim();
+ if(!name){e.preventDefault();$("commercial-write-status").textContent="Indica o nome do cliente.";return;}
+ saveCommercial(e,"cz_customers",{name});
+};
+$("new-order").onsubmit=e=>{
+ const customer_id=e.currentTarget.elements.namedItem("customer").value;
+ if(!/^\d+$/.test(customer_id)){e.preventDefault();return;}
+ saveCommercial(e,"cz_orders",{customer_id,status:"pending"});
+};
