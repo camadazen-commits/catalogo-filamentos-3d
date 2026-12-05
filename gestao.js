@@ -1,6 +1,50 @@
 "use strict";
-const db = window.supabase.createClient("https://zvcifolrildgandjfkzy.supabase.co","sb_publishable_MX6RLJjYE1GzTom9Ath_Uw_AXPPOqPK");
-const readOnly = ["localhost","127.0.0.1","[::1]"].includes(location.hostname);
+const localHost=["localhost","127.0.0.1","[::1]"].includes(location.hostname);
+const demo=localHost&&new URLSearchParams(location.search).get("demo")==="1";
+const readOnly=localHost&&!demo;
+function demoClient(){
+ const tables=Object.fromEntries(["cz_customers","cz_orders","cz_order_items","cz_deliveries","cz_delivery_items","cz_payments"].map(k=>[k,[]]));
+ let next=1;
+ const date=()=>new Date().toISOString().slice(0,10);
+ const same=(a,b)=>String(a)===String(b);
+ const insert=(table,p)=>{const r={id:next++,...(table==="cz_orders"?{archived:false,order_date:date(),status:"pending"}:{}),...p};tables[table].push(r);return r;};
+ const session={user:{id:"demo-local"}};
+ return {
+ auth:{getSession:async()=>({data:{session}}),onAuthStateChange:()=>{},signOut:async()=>{}},
+ from(table){
+ if(!Object.hasOwn(tables,table))throw Error("Tabela indisponível na demonstração.");
+ let filters=[],sort=null,limit=Infinity,mode="read",payload=null,single=false;
+ const q={select(){return q},eq(k,v){filters.push(r=>same(r[k],v));return q},in(k,v){filters.push(r=>v.some(x=>same(x,r[k])));return q},not(k,op,v){filters.push(r=>!v.slice(1,-1).split(",").includes(r[k]));return q},order(k,o={}){sort=[k,o.ascending!==false];return q},limit(n){limit=n;return q},insert(p){mode="insert";payload=p;return q},update(p){mode="update";payload=p;return q},single(){single=true;return q},then(resolve,reject){
+ return Promise.resolve().then(()=>{
+ let rows=tables[table].filter(r=>filters.every(f=>f(r)));
+ if(mode==="insert")rows=[insert(table,payload)];
+ if(mode==="update")for(const r of rows){
+ if(table==="cz_order_items"){const o=tables.cz_orders.find(o=>same(o.id,r.order_id));const delivered=tables.cz_delivery_items.filter(d=>same(d.order_item_id,r.id)).reduce((n,d)=>n+d.quantity,0);if(!o||["delivered","cancelled"].includes(o.status)||Number(payload.quantity??r.quantity)<delivered)throw Error("Alteração incompatível com as entregas.");}
+ if(table==="cz_orders"&&payload.status==="cancelled"&&tables.cz_deliveries.some(d=>same(d.order_id,r.id)))throw Error("Encomenda com entregas.");
+ Object.assign(r,payload);}
+ if(sort)rows=[...rows].sort((a,b)=>(typeof a[sort[0]]==="number"?a[sort[0]]-b[sort[0]]:String(a[sort[0]]??"").localeCompare(String(b[sort[0]]??"")))*(sort[1]?1:-1));
+ rows=rows.slice(0,limit).map(r=>({...r}));
+ if(single&&rows.length!==1)throw Error("Registo indisponível.");
+ return {data:single?rows[0]:rows,error:null};
+ }).catch(error=>({data:null,error})).then(resolve,reject);
+ }};return q;
+ },
+ async rpc(name,p){
+ if(name==="cz_current_role")return {data:"operator"};
+ if(name!=="cz_register_delivery")return {error:Error("Operação indisponível na demonstração.")};
+ const o=tables.cz_orders.find(r=>same(r.id,p.p_order_id));
+ const existing=tables.cz_deliveries.find(r=>r.request_id===p.p_request_id);if(existing)return {data:existing.id};
+ const items=tables.cz_order_items.filter(r=>same(r.order_id,p.p_order_id));
+ const delivered=id=>tables.cz_delivery_items.filter(r=>same(r.order_item_id,id)).reduce((n,r)=>n+r.quantity,0);
+ if(!o||["delivered","cancelled"].includes(o.status)||!p.p_items.length||new Set(p.p_items.map(r=>String(r.order_item_id))).size!==p.p_items.length||p.p_items.some(r=>{const i=items.find(i=>same(i.id,r.order_item_id));return !i||!Number.isInteger(r.quantity)||r.quantity<=0||r.quantity+delivered(i.id)>i.quantity;}))return {error:{code:"P0001",message:"Entrega inválida ou quantidade superior à pendente."}};
+ const d=insert("cz_deliveries",{order_id:o.id,request_id:p.p_request_id,...Object.fromEntries(["delivery_date","delivery_method","tracking_number","received_by","notes"].map(k=>[k,p["p_"+k]]))});
+ for(const r of p.p_items)insert("cz_delivery_items",{delivery_id:d.id,order_item_id:r.order_item_id,quantity:r.quantity});
+ if(items.every(i=>delivered(i.id)>=i.quantity))o.status="delivered";
+ return {data:d.id,error:null};
+ }
+ };
+}
+const db=demo?demoClient():window.supabase.createClient("https://zvcifolrildgandjfkzy.supabase.co","sb_publishable_MX6RLJjYE1GzTom9Ath_Uw_AXPPOqPK");
 const $ = id => document.getElementById(id);
 const fmt = (n,d=2) => n == null ? "Desconhecido" : Number(n).toLocaleString("pt-PT",{minimumFractionDigits:d,maximumFractionDigits:d});
 const el = (tag,text,cls) => {const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e;};
@@ -24,7 +68,7 @@ async function load(){
  authorizedUser=session.session.user.id;
  await loadCommercial(token);
  if(token!==epoch)return;
- if(auth.data==="operator"){$("dashboard").hidden=true;$("status").textContent=readOnly?"Modo de teste local — apenas leitura.":"Área de operações.";return;}
+ if(auth.data==="operator"){$("dashboard").hidden=true;$("status").textContent=demo?"DEMONSTRAÇÃO LOCAL — dados fictícios, apagados ao recarregar a página.":readOnly?"Modo de teste local — apenas leitura.":"Área de operações.";return;}
  const [stock,history]=await Promise.all([db.from("cz_stock_overview").select("*").order("color_name"),db.from("cz_stock_movements").select("id,filament_id,movement_type,quantity_g,created_at,notes").order("created_at",{ascending:false}).limit(100)]);
  if(token!==epoch)return;if(stock.error)throw stock.error;if(history.error)throw history.error;
  authorizedUser=session.session.user.id; rows=stock.data||[];const live=rows.filter(r=>!r.is_archived);
@@ -72,7 +116,6 @@ $("cancel").onclick=()=>{if(!busy){$("operation").close();active=null;load();}};
 $("search").oninput=render;$("refresh").onclick=load;$("retry").onclick=load;
 $("logout").onclick=async()=>{clear();await db.auth.signOut();location.href="index.html#admin";};
 db.auth.onAuthStateChange((event,session)=>{if(!session){clear();$("logout").hidden=true;$("status").textContent="Inicia sessão na área privada do CamadaZen.";}else if(event==="SIGNED_IN"&&session.user.id!==authorizedUser){clear();setTimeout(load,0);}});
-load();
 
 let dailyRows=[];
 function renderDailyList(){
@@ -173,7 +216,7 @@ async function saveCommercial(event,table,payload,updateId=null){
  if(token!==epoch)return;
  form.reset();
  await load();
- if(authorizedUser===user)status.textContent="Registo confirmado.";
+ if(authorizedUser===user)status.textContent=demo?"Registo fictício confirmado.":"Registo confirmado.";
  }catch(e){if(token===epoch)status.textContent="Não foi possível confirmar o registo: "+e.message+". Verifica a lista antes de repetir.";}
  finally{commercialBusy=false;buttons.forEach(b=>b.disabled=false);}
 }
@@ -279,7 +322,7 @@ $("new-delivery").onsubmit=async e=>{
  deliveryRetry=null;
  if(token!==epoch)return;
  await load();
- if(authorizedUser===user)status.textContent="Entrega confirmada.";
+ if(authorizedUser===user)status.textContent=demo?"Entrega fictícia confirmada.":"Entrega confirmada.";
  }catch(err){if(token===epoch)status.textContent="Entrega não confirmada: "+err.message+" Verifica o histórico antes de repetir.";}
  finally{commercialBusy=false;buttons.forEach(b=>b.disabled=false);}
 };
@@ -288,3 +331,5 @@ $("new-payment").onsubmit=e=>{
  if(!/^\d+$/.test(order_id)||!Number.isFinite(amount)||amount<=0||!/^\d{4}-\d{2}-\d{2}$/.test(payment_date)){e.preventDefault();$("commercial-write-status").textContent="Verifica os dados do pagamento.";return;}
  saveCommercial(e,"cz_payments",{order_id,amount,payment_date,...Object.fromEntries(["payment_method","reference","notes"].map(k=>[k,String(f.get(k)||"").trim()||null]))});
 };
+
+if(demo){$("logout").textContent="Sair da demonstração";$("logout").onclick=()=>location.href="gestao.html";}load();
