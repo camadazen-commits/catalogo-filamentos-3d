@@ -114,7 +114,7 @@ $("commercial-refresh").onclick=load;
 let commercialBusy=false;
 async function saveCommercial(event,table,payload,updateId=null){
  event.preventDefault();
- const status=$("commercial-write-status");
+ const status=event.currentTarget.querySelector(".form-feedback")||$("commercial-write-status");
  if(readOnly){status.textContent="Modo de teste local: nenhuma alteração enviada.";return;}
  if(commercialBusy||!authorizedUser||$("operations").hidden)return;
  const user=authorizedUser, token=epoch, form=event.currentTarget;
@@ -135,9 +135,11 @@ async function saveCommercial(event,table,payload,updateId=null){
 }
 $("new-customer").onsubmit=e=>{
  const name=e.currentTarget.elements.namedItem("name").value.trim();
- if(!name){e.preventDefault();$("commercial-write-status").textContent="Indica o nome do cliente.";return;}
+ if(!name){e.preventDefault();e.currentTarget.querySelector(".form-feedback").textContent="Indica o nome do cliente.";return;}
  const f=new FormData(e.currentTarget);
- saveCommercial(e,"cz_customers",{name,...Object.fromEntries(["phone","email","address","notes"].map(k=>[k,String(f.get(k)||"").trim()||null]))});
+ const val=k=>String(f.get(k)||"").trim();
+ const address=[ [val("street"),val("door")].filter(Boolean).join(", "),val("floor"),[val("postal"),val("city")].filter(Boolean).join(" "),val("country") ].filter(Boolean).join("\n");
+ saveCommercial(e,"cz_customers",{name,address:address||null,...Object.fromEntries(["phone","email","notes"].map(k=>[k,val(k)||null]))});
 };
 $("new-order").onsubmit=e=>{
  const customer_id=e.currentTarget.elements.namedItem("customer").value;
