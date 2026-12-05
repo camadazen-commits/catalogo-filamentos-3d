@@ -139,7 +139,7 @@ $("new-customer").onsubmit=e=>{
  const f=new FormData(e.currentTarget);
  const val=k=>String(f.get(k)||"").trim();
  const address=[ [val("street"),val("door")].filter(Boolean).join(", "),val("floor"),[val("postal"),val("city")].filter(Boolean).join(" "),val("country") ].filter(Boolean).join("\n");
- saveCommercial(e,"cz_customers",{name,address:address||null,...Object.fromEntries(["phone","email","notes"].map(k=>[k,val(k)||null]))});
+ saveCommercial(e,"cz_customers",{name,address:address||null,street:val("street")||null,door_number:val("door")||null,floor_unit:val("floor")||null,postal_code:val("postal")||null,city:val("city")||null,country:val("country")||null,...Object.fromEntries(["phone","email","notes"].map(k=>[k,val(k)||null]))});
 };
 $("new-order").onsubmit=e=>{
  const customer_id=e.currentTarget.elements.namedItem("customer").value;
