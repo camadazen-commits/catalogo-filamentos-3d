@@ -7,7 +7,7 @@ const el = (tag,text,cls) => {const e=document.createElement(tag);e.textContent=
 const states={archived:"Arquivado",unverified:"Por confirmar",out_of_stock:"Sem stock",low_stock:"Stock reduzido",available:"Disponível"};
 const types={initial_adjustment:"Acerto inicial",purchase:"Compra",manual_adjustment:"Ajuste manual",production:"Produção",waste:"Desperdício"};
 let rows=[],active=null,busy=false,epoch=0,authorizedUser=null;
-function clear(){epoch++;authorizedUser=null;rows=[];$("operations").hidden=true;$("customers").replaceChildren();$("orders").replaceChildren();$("order-customer").replaceChildren();$("new-customer").reset();$("commercial-write-status").textContent="";$("dashboard").hidden=true;$("inventory").replaceChildren();$("history").replaceChildren();$("metrics").replaceChildren();if($("operation").open)$("operation").close();active=null;}
+function clear(){epoch++;authorizedUser=null;rows=[];$("operations").hidden=true;$("customers").replaceChildren();$("orders").replaceChildren();$("order-customer").replaceChildren();$("new-customer").reset();$("new-order").reset();$("new-item").reset();$("item-order").replaceChildren();$("order-items").replaceChildren();$("commercial-write-status").textContent="";$("dashboard").hidden=true;$("inventory").replaceChildren();$("history").replaceChildren();$("metrics").replaceChildren();if($("operation").open)$("operation").close();active=null;}
 async function load(){
  const token=++epoch;
  $("dashboard").hidden=true; $("status").textContent="A atualizar inventário…";
@@ -73,16 +73,20 @@ db.auth.onAuthStateChange((event,session)=>{if(!session){clear();$("logout").hid
 load();
 
 async function loadCommercial(token){
- const [customers,orders]=await Promise.all([
- db.from("cz_customers").select("id,name").order("name").limit(100),
- db.from("cz_orders").select("id,customer_id,status,order_date").order("id",{ascending:false}).limit(100)
+ const [customers,orders,items]=await Promise.all([
+ db.from("cz_customers").select("id,name,phone,email,address,notes").order("name").limit(100),
+ db.from("cz_orders").select("id,customer_id,status,order_date,due_date,notes").order("id",{ascending:false}).limit(100),
+ db.from("cz_order_items").select("id,order_id,item_name,quantity,unit_price,material_name,color_name,customization").order("id",{ascending:false}).limit(100)
  ]);
  if(token!==epoch)return;
- if(customers.error||orders.error){$("commercial-status").textContent="Não foi possível consultar operações.";return;}
+ if(customers.error||orders.error||items.error){$("commercial-status").textContent="Não foi possível consultar operações.";return;}
  const names=new Map(customers.data.map(c=>[c.id,c.name]));
  $("order-customer").replaceChildren(new Option("Selecionar cliente",""),...customers.data.map(c=>new Option(c.name,String(c.id))));
- $("customers").replaceChildren(...customers.data.map(c=>el("p",c.name,"movement")));
- $("orders").replaceChildren(...orders.data.map(o=>el("p","#"+o.id+" · "+(names.get(o.customer_id)||"Cliente #"+o.customer_id)+" · "+({pending:"Pendente",confirmed:"Confirmada",in_production:"Em produção",ready:"Pronta",delivered:"Entregue",cancelled:"Cancelada"}[o.status]||o.status)+" · "+o.order_date,"movement")));
+ $("customers").replaceChildren(...customers.data.map(c=>el("p",[c.name,c.phone,c.email,c.address,c.notes].filter(Boolean).join(" · "),"movement")));
+ $("orders").replaceChildren(...orders.data.map(o=>el("p","#"+o.id+" · "+(names.get(o.customer_id)||"Cliente #"+o.customer_id)+" · "+({pending:"Pendente",confirmed:"Confirmada",in_production:"Em produção",ready:"Pronta",delivered:"Entregue",cancelled:"Cancelada"}[o.status]||o.status)+" · "+o.order_date+(o.due_date?" · Prazo: "+o.due_date:"")+(o.notes?" · "+o.notes:""),"movement")));
+ $("item-order").replaceChildren(new Option("Selecionar encomenda",""),...orders.data.filter(o=>!["delivered","cancelled"].includes(o.status)).map(o=>new Option("#"+o.id+" · "+(names.get(o.customer_id)||"Cliente #"+o.customer_id),String(o.id))));
+ $("order-items").replaceChildren(...items.data.map(i=>el("p","#"+i.order_id+" · "+i.item_name+" · "+i.quantity+" × "+fmt(i.unit_price)+" € · "+[i.material_name,i.color_name,i.customization].filter(Boolean).join(" · "),"movement")));
+ if(!items.data.length)$("order-items").textContent="Ainda não existem artigos.";
  if(!customers.data.length)$("customers").textContent="Ainda não existem clientes.";
  if(!orders.data.length)$("orders").textContent="Ainda não existem encomendas.";
  $("commercial-status").textContent="Até 100 registos por lista.";
@@ -115,10 +119,18 @@ async function saveCommercial(event,table,payload){
 $("new-customer").onsubmit=e=>{
  const name=e.currentTarget.elements.namedItem("name").value.trim();
  if(!name){e.preventDefault();$("commercial-write-status").textContent="Indica o nome do cliente.";return;}
- saveCommercial(e,"cz_customers",{name});
+ const f=new FormData(e.currentTarget);
+ saveCommercial(e,"cz_customers",{name,...Object.fromEntries(["phone","email","address","notes"].map(k=>[k,String(f.get(k)||"").trim()||null]))});
 };
 $("new-order").onsubmit=e=>{
  const customer_id=e.currentTarget.elements.namedItem("customer").value;
  if(!/^\d+$/.test(customer_id)){e.preventDefault();return;}
- saveCommercial(e,"cz_orders",{customer_id,status:"pending"});
+ const f=new FormData(e.currentTarget);
+ saveCommercial(e,"cz_orders",{customer_id,status:"pending",due_date:f.get("due_date")||null,notes:String(f.get("notes")||"").trim()||null});
+};
+
+$("new-item").onsubmit=e=>{
+ const f=new FormData(e.currentTarget),order_id=String(f.get("order")),item_name=String(f.get("item_name")).trim(),quantity=Number(f.get("quantity")),unit_price=Number(f.get("unit_price"));
+ if(!/^\d+$/.test(order_id)||!item_name||!Number.isInteger(quantity)||quantity<1||!Number.isFinite(unit_price)||unit_price<0){e.preventDefault();$("commercial-write-status").textContent="Verifica os dados do artigo.";return;}
+ saveCommercial(e,"cz_order_items",{order_id,item_name,quantity,unit_price,...Object.fromEntries(["material_name","color_name","customization"].map(k=>[k,String(f.get(k)||"").trim()||null]))});
 };
