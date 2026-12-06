@@ -66,3 +66,5 @@ article .state.out_of_stock{color:#ff9292}
 button.danger-action{color:#ffb5b5;border:1px solid #a52c32;background:#321719}button.danger-action:hover{background:#a52c32;color:#fff}
 
 .complete-line{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.6rem;border:1px solid #444;border-radius:8px;padding:.8rem;margin:.6rem 0}.complete-line label{display:flex;flex-direction:column;gap:.3rem}#complete-total{color:var(--green);font-weight:bold}
+
+#new-order [data-step],#order-step-nav{grid-column:1/-1}#new-order [hidden]{display:none!important}.complete-line{grid-template-columns:repeat(4,minmax(0,1fr))}.complete-line label:nth-child(1),.complete-line label:nth-child(2),.complete-line label:nth-child(7){grid-column:span 2}.complete-line input,.complete-line select{min-width:0;width:100%}#order-step-nav button{margin-right:.5rem}@media(max-width:700px){.complete-line{grid-template-columns:repeat(2,minmax(0,1fr))}}
