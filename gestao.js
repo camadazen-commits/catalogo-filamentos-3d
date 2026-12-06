@@ -31,6 +31,14 @@ function demoClient(){
  },
  async rpc(name,p){
  if(name==="cz_current_role")return {data:"operator"};
+ if(["cz_delete_commercial","cz_delete_commercial_record"].includes(name)){
+ const entity=p.p_entity,id=p.p_id,match=r=>same(r.id,id),remove=(table,fn)=>{tables[table]=tables[table].filter(r=>!fn(r));};
+ if(entity==="customer"||entity==="order"){const table=entity==="customer"?"cz_customers":"cz_orders";if(!tables[table].some(match))return {error:Error("Registo não encontrado.")};const orders=tables.cz_orders.filter(o=>entity==="customer"?same(o.customer_id,id):match(o));const hasOrder=r=>orders.some(o=>same(o.id,r.order_id));const deliveries=tables.cz_deliveries.filter(hasOrder);remove("cz_delivery_items",r=>deliveries.some(d=>same(d.id,r.delivery_id)));for(const t of ["cz_order_items","cz_deliveries","cz_payments"])remove(t,hasOrder);remove("cz_orders",r=>orders.some(o=>same(o.id,r.id)));if(entity==="customer")remove("cz_customers",match);}
+ else if(entity==="item"){const i=tables.cz_order_items.find(match);if(!i||tables.cz_delivery_items.some(d=>same(d.order_item_id,id))||tables.cz_orders.some(o=>same(o.id,i.order_id)&&o.status==="delivered"))return {error:Error("Artigo indisponível ou com entregas.")};remove("cz_order_items",match);}
+ else if(entity==="delivery"){const d=tables.cz_deliveries.find(match);if(!d)return {error:Error("Entrega não encontrada.")};remove("cz_delivery_items",r=>same(r.delivery_id,id));remove("cz_deliveries",match);const o=tables.cz_orders.find(o=>same(o.id,d.order_id));if(o?.status==="delivered"&&tables.cz_order_items.some(i=>same(i.order_id,o.id)&&i.quantity>tables.cz_delivery_items.filter(x=>same(x.order_item_id,i.id)).reduce((n,x)=>n+x.quantity,0)))o.status="ready";}
+ else if(entity==="payment"){if(!tables.cz_payments.some(match))return {error:Error("Pagamento não encontrado.")};remove("cz_payments",match);}else return {error:Error("Registo inválido.")};
+ return {data:null,error:null};
+ }
  if(name!=="cz_register_delivery")return {error:Error("Operação indisponível na demonstração.")};
  const o=tables.cz_orders.find(r=>same(r.id,p.p_order_id));
  const existing=tables.cz_deliveries.find(r=>r.request_id===p.p_request_id);if(existing)return {data:existing.id};
@@ -172,6 +180,21 @@ function openCustomerProfile(c){
  panel.scrollIntoView({block:"start"});
 }
 
+function deleteButton(entity,id,label){
+ const b=el("button","Eliminar","danger-action");b.type="button";b.onclick=()=>deleteCommercial(entity,id,label);return b;
+}
+async function deleteCommercial(entity,id,label){
+ if(commercialBusy||!authorizedUser||$("operations").hidden)return;
+ if(readOnly){alert("Modo de teste local: nenhuma alteração enviada.");return;}
+ const cascade=entity==="customer"?" Serão também eliminadas as encomendas e os respetivos artigos, entregas e pagamentos.":entity==="order"?" Serão também eliminados os artigos, entregas e pagamentos associados.":"";
+ if(!confirm("Eliminar definitivamente: "+label+"?"+cascade+" Esta operação é irreversível."))return;
+ const token=epoch,user=authorizedUser;commercialBusy=true;
+ const buttons=[...document.querySelectorAll("#operations button")];buttons.forEach(b=>b.disabled=true);
+ try{const session=await db.auth.getSession();if(session.error||session.data.session?.user.id!==user||token!==epoch)throw Error("Sessão alterada.");
+ const result=await db.rpc(["customer","order"].includes(entity)?"cz_delete_commercial":"cz_delete_commercial_record",{p_entity:entity,p_id:id});if(result.error)throw result.error;
+ if(token!==epoch)return;await load();if(authorizedUser===user)alert(demo?"Registo fictício eliminado.":"Registo eliminado.");
+ }catch(e){if(token===epoch)alert("Não foi possível confirmar a eliminação: "+e.message+". Verifica a lista antes de repetir.");}finally{commercialBusy=false;buttons.forEach(b=>b.disabled=false);}
+}
 function renderSearch(id,customerFilter=null){
  const terms=normalizeSearch($("search-"+id).value).trim().split(/\s+/).filter(Boolean);
  const all=searchRows[id], matches=all.map((r,index)=>({r,index})).filter(({r,index})=>terms.every(term=>normalizeSearch(r).includes(term))&&(!customerFilter||String(searchRecords[id][index]?.customer_id)===customerFilter));
@@ -183,6 +206,7 @@ function renderSearch(id,customerFilter=null){
  if(id==="customers"){action("Abrir ficha",()=>openCustomerProfile(record));edit("customer-edit","module-customers","new-customer");action("Nova encomenda",()=>{$("module-orders").open=true;$("order-edit").value="";$("order-edit").onchange();$("order-customer").value=String(record.id);$("new-order").scrollIntoView({block:"start"});});action("Ver encomendas",()=>{$("search-orders").value="";renderSearch("orders",String(record.id));$("orders").scrollIntoView({block:"start"});});}
  if(id==="orders")edit("order-edit","module-orders","new-order");
  if(id==="order-items")edit("item-edit","module-orders","new-item");
+ row.append(deleteButton({customers:"customer",orders:"order","order-items":"item"}[id],record.id,r));
  return row;
  }));
  $("count-"+id).textContent=matches.length+" de "+all.length+" registos carregados";
@@ -239,10 +263,10 @@ async function loadCommercial(token){
  renderSearch("order-items");
  if(!items.data.length)$("order-items").textContent="Ainda não existem artigos.";
  for(const id of ["status-order","delivery-order"]) $(id).replaceChildren(new Option("Selecionar encomenda",""),...orderRecords.map(o=>new Option(orderReference(o)+" · "+(names.get(String(o.customer_id))||"Cliente "+o.customer_id),String(o.id))));
- $("deliveries").replaceChildren(...deliveries.data.map(d=>el("p",[orderReference(d.order_id),datePT(d.delivery_date),d.delivery_method,d.tracking_number,d.received_by,d.notes].filter(Boolean).join(" · "),"movement")));
+ $("deliveries").replaceChildren(...deliveries.data.map(d=>{const label=[orderReference(d.order_id),datePT(d.delivery_date),d.delivery_method,d.tracking_number,d.received_by,d.notes].filter(Boolean).join(" · ");const row=el("div",null,"movement record-row");row.append(el("span",label),deleteButton("delivery",d.id,label));return row;}));
  if(!deliveries.data.length)$("deliveries").textContent="Ainda não existem entregas.";
  $("payment-order").replaceChildren(new Option("Selecionar encomenda",""),...orders.data.filter(o=>o.status!=="cancelled").map(o=>new Option(orderReference(o)+" · "+(names.get(String(o.customer_id))||"Cliente "+o.customer_id),String(o.id))));
- $("payments").replaceChildren(...payments.data.map(p=>el("p",[orderReference(p.order_id),fmt(p.amount)+" €",datePT(p.payment_date),p.payment_method,p.reference,p.notes].filter(Boolean).join(" · "),"movement")));
+ $("payments").replaceChildren(...payments.data.map(p=>{const label=[orderReference(p.order_id),fmt(p.amount)+" €",datePT(p.payment_date),p.payment_method,p.reference,p.notes].filter(Boolean).join(" · ");const row=el("div",null,"movement record-row");row.append(el("span",label),deleteButton("payment",p.id,label));return row;}));
  if(!payments.data.length)$("payments").textContent="Ainda não existem pagamentos.";
  renderDaily(orders.data,items.data,payments.data,deliveries.data,names);
  const summary=$("commercial-summary");
