@@ -62,3 +62,5 @@ article .state.out_of_stock{color:#ff9292}
 .daily-card.daily-amber{background:#a66b08;border-color:#e8ad42;color:#fff}.daily-card.daily-blue{background:#205ba4;border-color:#6298df;color:#fff}.daily-card.daily-green{background:#286b36;border-color:#70b77b;color:#fff}.daily-card.daily-red{background:#a52c32;border-color:#e46b70;color:#fff}.daily-card:is(.daily-amber,.daily-blue,.daily-green,.daily-red) strong,.daily-card:is(.daily-amber,.daily-blue,.daily-green,.daily-red) span{color:#fff}
 
 .record-row{display:flex;align-items:center;flex-wrap:wrap;gap:.6rem}.record-row>span{flex:1 1 240px;overflow-wrap:anywhere}.record-row>button{padding:.45rem .7rem;font-size:.85rem}
+
+button.danger-action{color:#ffb5b5;border:1px solid #a52c32;background:#321719}button.danger-action:hover{background:#a52c32;color:#fff}
