@@ -31,6 +31,7 @@ function demoClient(){
  },
  async rpc(name,p){
  if(name==="cz_current_role")return {data:"operator"};
+ if(name==="cz_create_order_complete"){const existing=tables.cz_orders.find(o=>o.request_id===p.p_request_id);if(existing)return {data:existing.id};const o=insert("cz_orders",{customer_id:p.p_customer_id,due_date:p.p_due_date,notes:p.p_notes,request_id:p.p_request_id});for(const i of p.p_items)insert("cz_order_items",{...i,order_id:o.id});return {data:o.id,error:null};}
  if(["cz_delete_commercial","cz_delete_commercial_record"].includes(name)){
  const entity=p.p_entity,id=p.p_id,match=r=>same(r.id,id),remove=(table,fn)=>{tables[table]=tables[table].filter(r=>!fn(r));};
  if(entity==="customer"||entity==="order"){const table=entity==="customer"?"cz_customers":"cz_orders";if(!tables[table].some(match))return {error:Error("Registo não encontrado.")};const orders=tables.cz_orders.filter(o=>entity==="customer"?same(o.customer_id,id):match(o));const hasOrder=r=>orders.some(o=>same(o.id,r.order_id));const deliveries=tables.cz_deliveries.filter(hasOrder);remove("cz_delivery_items",r=>deliveries.some(d=>same(d.id,r.delivery_id)));for(const t of ["cz_order_items","cz_deliveries","cz_payments"])remove(t,hasOrder);remove("cz_orders",r=>orders.some(o=>same(o.id,r.id)));if(entity==="customer")remove("cz_customers",match);}
@@ -60,7 +61,7 @@ const states={archived:"Arquivado",unverified:"Por confirmar",out_of_stock:"Sem 
 const types={initial_adjustment:"Acerto inicial",purchase:"Compra",manual_adjustment:"Ajuste manual",production:"Produção",waste:"Desperdício"};
 let rows=[],active=null,busy=false,epoch=0,authorizedUser=null;
 let customerRecords=[],orderRecords=[],itemRecords=[];
-function clear(){profilePayments=[];profileDeliveries=[];$("customer-profile").hidden=true;$("customer-profile").replaceChildren();for(const id of Object.keys(searchRows)){searchRows[id]=[];searchRecords[id]=[];$("count-"+id).textContent="";}dailyRows=[];$("daily-metrics").replaceChildren();$("daily-list").replaceChildren();$("daily-note").textContent="";orderRecords=[];itemRecords=[];for(const [id,label,button,caption] of [["order-edit","Nova encomenda","order-save","Criar encomenda"],["item-edit","Novo artigo","item-save","Adicionar artigo"]]){$(id).replaceChildren(new Option(label,""));$(button).textContent=caption;}$("item-order").disabled=false;customerRecords=[];$("customer-edit").replaceChildren(new Option("Novo cliente",""));$("customer-save").textContent="Registar cliente";$("delivery-lines").textContent="Seleciona uma encomenda.";epoch++;authorizedUser=null;rows=[];$("operations").hidden=true;$("customers").replaceChildren();$("orders").replaceChildren();$("order-customer").replaceChildren();$("new-customer").reset();$("new-order").reset();$("new-item").reset();$("item-order").replaceChildren();$("order-items").replaceChildren();$("deliveries").replaceChildren();$("payments").replaceChildren();$("commercial-summary").replaceChildren();$("payment-order").replaceChildren();$("new-payment").reset();$("status-order").replaceChildren();$("delivery-order").replaceChildren();$("order-status-form").reset();$("new-delivery").reset();$("commercial-write-status").textContent="";$("dashboard").hidden=true;$("inventory").replaceChildren();$("history").replaceChildren();$("metrics").replaceChildren();if($("operation").open)$("operation").close();active=null;}
+function clear(){completeRequest=null;$("complete-lines").replaceChildren();$("complete-items").hidden=false;profilePayments=[];profileDeliveries=[];$("customer-profile").hidden=true;$("customer-profile").replaceChildren();for(const id of Object.keys(searchRows)){searchRows[id]=[];searchRecords[id]=[];$("count-"+id).textContent="";}dailyRows=[];$("daily-metrics").replaceChildren();$("daily-list").replaceChildren();$("daily-note").textContent="";orderRecords=[];itemRecords=[];for(const [id,label,button,caption] of [["order-edit","Nova encomenda","order-save","Criar encomenda"],["item-edit","Novo artigo","item-save","Adicionar artigo"]]){$(id).replaceChildren(new Option(label,""));$(button).textContent=caption;}$("item-order").disabled=false;customerRecords=[];$("customer-edit").replaceChildren(new Option("Novo cliente",""));$("customer-save").textContent="Registar cliente";$("delivery-lines").textContent="Seleciona uma encomenda.";epoch++;authorizedUser=null;rows=[];$("operations").hidden=true;$("customers").replaceChildren();$("orders").replaceChildren();$("order-customer").replaceChildren();$("new-customer").reset();$("new-order").reset();$("new-item").reset();$("item-order").replaceChildren();$("order-items").replaceChildren();$("deliveries").replaceChildren();$("payments").replaceChildren();$("commercial-summary").replaceChildren();$("payment-order").replaceChildren();$("new-payment").reset();$("status-order").replaceChildren();$("delivery-order").replaceChildren();$("order-status-form").reset();$("new-delivery").reset();$("commercial-write-status").textContent="";$("dashboard").hidden=true;$("inventory").replaceChildren();$("history").replaceChildren();$("metrics").replaceChildren();if($("operation").open)$("operation").close();active=null;}
 async function load(){
  clear();
  const token=epoch;
@@ -227,7 +228,7 @@ async function loadCatalogOptions(token){
  if(token!==epoch)return;
  catalogItems=prints.data||[];catalogColors=filaments.data||[];
  $("catalog-item").replaceChildren(new Option("Artigo personalizado",""),...catalogItems.map(i=>new Option(i.name+(i.price==null?" · Sob consulta":" · "+fmt(i.price)+" €"),String(i.id))));
- selectValues("catalog-material",catalogColors.map(c=>c.material));updateColors();
+ selectValues("catalog-material",catalogColors.map(c=>c.material));updateColors();resetComplete();$("order-save").textContent="Guardar encomenda completa";
  $("catalog-note").textContent=prints.error||filaments.error?"Não foi possível carregar todo o catálogo. Tenta atualizar operações.":"Seleciona um artigo ou escreve uma descrição personalizada.";
 }
 async function loadCommercial(token){
@@ -328,9 +329,9 @@ $("new-customer").onsubmit=e=>{
 };
 $("order-edit").onchange=()=>{
  const id=$("order-edit").value,form=$("new-order"),o=orderRecords.find(r=>String(r.id)===id);
- form.reset();$("order-edit").value=id;$("order-save").textContent=o?"Guardar alterações":"Criar encomenda";
+ form.reset();$("order-edit").value=id;$("order-save").textContent=o?"Guardar alterações":"Guardar encomenda completa";$("complete-items").hidden=!!o;for(const x of $("complete-lines").querySelectorAll("input,select,textarea"))x.disabled=!!o;
  form.querySelector(".form-feedback").textContent="";
- if(!o)return;
+ if(!o){if(!$("complete-lines").children.length)resetComplete();return;}
  if(![...$("order-customer").options].some(x=>x.value===String(o.customer_id)))$("order-customer").append(new Option("Cliente "+o.customer_id,String(o.customer_id)));
  form.elements.namedItem("customer").value=String(o.customer_id);
  form.elements.namedItem("due_date").value=o.due_date||"";
@@ -345,12 +346,43 @@ $("item-edit").onchange=()=>{
  for(const k of ["item_name","quantity","unit_price","customization"])form.elements.namedItem(k).value=i[k]??"";
  selectValues("catalog-material",catalogColors.map(c=>c.material),i.material_name||"");updateColors(i.color_name||"");
 };
+let completeRequest=null;
+function completeTotal(){let cents=0;for(const row of $("complete-lines").children)cents+=Math.round(Number(row.querySelector('[data-field="unit_price"]').value)*100)*Number(row.querySelector('[data-field="quantity"]').value);$("complete-total").textContent="Total: "+fmt(cents/100)+" €";}
+function addCompleteLine(){
+ const parent=$("complete-lines");if(parent.children.length>=100)return;
+ const row=el("div",null,"complete-line");
+ const field=(label,key,tag="input")=>{const l=el("label",label),x=el(tag);x.dataset.field=key;l.append(x);row.append(l);return x;};
+ const catalog=field("Artigo do catálogo","catalog","select"),name=field("Descrição","item_name"),material=field("Material","material_name","select"),color=field("Cor","color_name","select"),qty=field("Quantidade","quantity"),price=field("Preço unitário (€)","unit_price"),notes=field("Personalização","customization");
+ const options=(select,values)=>select.replaceChildren(new Option("Selecionar",""),...Array.from(new Set(values.filter(Boolean))).sort().map(v=>new Option(v,v)));
+ catalog.replaceChildren(new Option("Artigo personalizado",""),...catalogItems.map(i=>new Option(i.name,String(i.id))));
+ options(material,catalogColors.map(c=>c.material));options(color,[]);
+ material.onchange=()=>options(color,catalogColors.filter(c=>c.material===material.value).map(c=>c.color_name));
+ catalog.onchange=()=>{const i=catalogItems.find(x=>String(x.id)===catalog.value);if(i){name.value=i.name;price.value=i.price??"";completeTotal();}};
+ name.required=true;qty.type="number";qty.min="1";qty.step="1";qty.value="1";qty.required=true;price.type="number";price.min="0";price.step="0.01";price.required=true;
+ row.oninput=completeTotal;const remove=el("button","Remover artigo","danger-action");remove.type="button";remove.onclick=()=>{if(parent.children.length>1){row.remove();completeTotal();}};row.append(remove);parent.append(row);completeTotal();
+}
+function resetComplete(){completeRequest=null;$("complete-lines").replaceChildren();addCompleteLine();}
+$("complete-add").onclick=addCompleteLine;
+async function saveComplete(e,customer_id,f){
+ e.preventDefault();const status=e.currentTarget.querySelector(".form-feedback");
+ if(readOnly){status.textContent="Modo de teste local: nenhuma alteração enviada.";return;}
+ if(commercialBusy||!authorizedUser||$("operations").hidden)return;
+ const items=[...$("complete-lines").children].map(row=>{const get=k=>row.querySelector('[data-field="'+k+'"]').value.trim();return {item_name:get("item_name"),quantity:Number(get("quantity")),unit_price:Number(get("unit_price")),material_name:get("material_name")||null,color_name:get("color_name")||null,customization:get("customization")||null};});
+ if(!items.length||items.some(i=>!i.item_name||!Number.isInteger(i.quantity)||i.quantity<1||!Number.isFinite(i.unit_price)||i.unit_price<0)){status.textContent="Verifica os artigos.";return;}
+ const payload={p_customer_id:customer_id,p_items:items,p_due_date:f.get("due_date")||null,p_notes:String(f.get("notes")||"").trim()||null};
+ const signature=JSON.stringify(payload);if(completeRequest&&completeRequest.signature!==signature){status.textContent="Existe uma tentativa anterior por confirmar. Repõe os dados originais e repete, ou verifica a lista de encomendas antes de atualizar a página.";return;}
+ completeRequest??={signature,id:crypto.randomUUID()};
+ const token=epoch,user=authorizedUser;commercialBusy=true;const controls=[...$("new-order").querySelectorAll("input,select,textarea,button")];controls.forEach(b=>b.disabled=true);
+ try{const session=await db.auth.getSession();if(session.error||session.data.session?.user.id!==user||token!==epoch)throw Error("Sessão alterada.");const result=await db.rpc("cz_create_order_complete",{...payload,p_request_id:completeRequest.id});if(result.error)throw result.error;if(token!==epoch)return;completeRequest=null;await load();if(authorizedUser===user)status.textContent="Encomenda completa guardada.";}
+ catch(err){if(token===epoch)status.textContent="Não foi possível confirmar: "+err.message+". Repete com os mesmos dados.";}finally{commercialBusy=false;controls.forEach(b=>b.disabled=false);}
+}
 $("new-order").onsubmit=e=>{
  const customer_id=e.currentTarget.elements.namedItem("customer").value;
  if(!/^\d+$/.test(customer_id)){e.preventDefault();return;}
  const f=new FormData(e.currentTarget);
  const id=$("order-edit").value||null;
- saveCommercial(e,"cz_orders",{customer_id,...(id?{}:{status:"pending"}),due_date:f.get("due_date")||null,notes:String(f.get("notes")||"").trim()||null},id);
+ if(!id)return saveComplete(e,customer_id,f);
+ saveCommercial(e,"cz_orders",{customer_id,due_date:f.get("due_date")||null,notes:String(f.get("notes")||"").trim()||null},id);
 };
 
 $("new-item").onsubmit=e=>{
