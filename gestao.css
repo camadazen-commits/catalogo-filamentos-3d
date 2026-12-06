@@ -64,3 +64,5 @@ article .state.out_of_stock{color:#ff9292}
 .record-row{display:flex;align-items:center;flex-wrap:wrap;gap:.6rem}.record-row>span{flex:1 1 240px;overflow-wrap:anywhere}.record-row>button{padding:.45rem .7rem;font-size:.85rem}
 
 button.danger-action{color:#ffb5b5;border:1px solid #a52c32;background:#321719}button.danger-action:hover{background:#a52c32;color:#fff}
+
+.complete-line{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.6rem;border:1px solid #444;border-radius:8px;padding:.8rem;margin:.6rem 0}.complete-line label{display:flex;flex-direction:column;gap:.3rem}#complete-total{color:var(--green);font-weight:bold}
