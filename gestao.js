@@ -122,7 +122,7 @@ let dailyRows=[];
 function renderDailyList(){
  const filter=$("daily-filter").value;
  const list=dailyRows.filter(o=>filter==="all"||(filter==="urgent"&&o.urgent)||(filter==="ready"&&o.status==="ready")||(filter==="partial"&&o.partial));
- $("daily-list").replaceChildren(...list.map(o=>el("p","#"+o.id+" · "+o.customer+" · "+o.statusLabel+" · "+(o.due_date?"Prazo: "+datePT(o.due_date):"Sem prazo")+(o.overdue?" · Prazo ultrapassado":o.urgent?" · Prazo próximo":"")+(o.partial?" · Entrega parcial":""),"movement")));
+ $("daily-list").replaceChildren(...list.map(o=>el("p",orderReference(o)+" · "+o.customer+" · "+o.statusLabel+" · "+(o.due_date?"Prazo: "+datePT(o.due_date):"Sem prazo")+(o.overdue?" · Prazo ultrapassado":o.urgent?" · Prazo próximo":"")+(o.partial?" · Entrega parcial":""),"movement")));
  if(!list.length)$("daily-list").textContent="Nenhuma encomenda nesta seleção.";
 }
 $("daily-filter").onchange=renderDailyList;
@@ -131,7 +131,7 @@ function renderDaily(orders,items,payments,deliveries,names){
  const today=new Date(),dateKey=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");
  const start=dateKey(today);today.setDate(today.getDate()+7);const end=dateKey(today);
  const labels={pending:"Pendente",confirmed:"Confirmada",in_production:"Em produção",ready:"Pronta"};
- dailyRows=orders.filter(o=>!o.archived&&!["delivered","cancelled"].includes(o.status)).map(o=>({...o,customer:names.get(String(o.customer_id))||"Cliente #"+o.customer_id,statusLabel:labels[o.status]||o.status,urgent:!!o.due_date&&o.due_date<=end,overdue:!!o.due_date&&o.due_date<start,partial:partialKnown&&deliveries.some(d=>String(d.order_id)===String(o.id))})).sort((a,b)=>(a.due_date||"9999").localeCompare(b.due_date||"9999"));
+ dailyRows=orders.filter(o=>!o.archived&&!["delivered","cancelled"].includes(o.status)).map(o=>({...o,customer:names.get(String(o.customer_id))||"Cliente "+o.customer_id,statusLabel:labels[o.status]||o.status,urgent:!!o.due_date&&o.due_date<=end,overdue:!!o.due_date&&o.due_date<start,partial:partialKnown&&deliveries.some(d=>String(d.order_id)===String(o.id))})).sort((a,b)=>(a.due_date||"9999").localeCompare(b.due_date||"9999"));
  const outstanding=financial?orders.filter(o=>o.status!=="cancelled").reduce((sum,o)=>{const total=items.filter(i=>String(i.order_id)===String(o.id)).reduce((n,i)=>n+Math.round(Number(i.unit_price)*100)*Number(i.quantity),0);const paid=payments.filter(p=>String(p.order_id)===String(o.id)).reduce((n,p)=>n+Math.round(Number(p.amount)*100),0);return sum+Math.max(0,total-paid);},0):null;
  const count=fn=>complete?String(dailyRows.filter(fn).length):"—";
  const metrics=[["Pendentes / confirmadas",count(o=>["pending","confirmed"].includes(o.status))],["Em produção",count(o=>o.status==="in_production")],["Prontas para entrega",count(o=>o.status==="ready")],["Prazos próximos (7 dias)",count(o=>o.urgent&&!o.overdue)],["Prazos ultrapassados",count(o=>o.overdue)],["Com entregas registadas",partialKnown?count(o=>o.partial):"—"],["Por receber",outstanding===null?"—":fmt(outstanding/100)+" €"]];
@@ -142,6 +142,8 @@ function renderDaily(orders,items,payments,deliveries,names){
 const searchRows={customers:[],orders:[],"order-items":[]};
 const normalizeSearch=s=>String(s??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
 const searchRecords={customers:[],orders:[],"order-items":[]};
+function orderReference(value){const o=typeof value==="object"?value:searchRecords.orders.find(r=>String(r.id)===String(value));const id=o?.id??value;const year=/^\d{4}-\d{2}-\d{2}$/.test(o?.order_date||"")?o.order_date.slice(0,4):null;return year?"ENC-"+year+"-"+String(id).padStart(4,"0"):"ENC-"+String(id).padStart(4,"0");}
+
 let profilePayments=[],profileDeliveries=[];
 function openCustomerProfile(c){
  const panel=$("customer-profile");panel.replaceChildren();panel.hidden=false;
@@ -161,12 +163,12 @@ function openCustomerProfile(c){
  else{const total=items.filter(i=>orders.some(o=>String(o.id)===String(i.order_id)&&o.status!=="cancelled")).reduce((n,i)=>n+Math.round(Number(i.unit_price)*100)*Number(i.quantity),0);const paid=payments.filter(p=>orders.some(o=>String(o.id)===String(p.order_id)&&o.status!=="cancelled")).reduce((n,p)=>n+Math.round(Number(p.amount)*100),0);panel.append(el("p","Total não cancelado: "+fmt(total/100)+" € · Recebido: "+fmt(paid/100)+" € · Saldo: "+fmt((total-paid)/100)+" €"));}
  panel.append(el("h4","Encomendas e artigos"));
  const labels={pending:"Pendente",confirmed:"Confirmada",in_production:"Em produção",ready:"Pronta para entrega",delivered:"Entregue",cancelled:"Cancelada"};
- for(const o of orders){const row=el("div",null,"summary-card");row.append(el("strong","#"+o.id+" · "+(labels[o.status]||o.status)),el("p",o.due_date?"Prazo: "+datePT(o.due_date):"Sem prazo"));
+ for(const o of orders){const row=el("div",null,"summary-card");row.append(el("strong",orderReference(o)+" · "+(labels[o.status]||o.status)),el("p",o.due_date?"Prazo: "+datePT(o.due_date):"Sem prazo"));
  for(const i of items.filter(i=>String(i.order_id)===String(o.id)))row.append(el("p",i.item_name+" · "+i.quantity+" × "+fmt(i.unit_price)+" €"));
  if(orderRecords.some(x=>String(x.id)===String(o.id)))button(row,"Editar encomenda",()=>{$("module-orders").open=true;$("order-edit").value=String(o.id);$("order-edit").onchange();$("new-order").scrollIntoView({block:"start"});});panel.append(row);}
  if(!orders.length)panel.append(el("p","Sem encomendas carregadas."));
- panel.append(el("h4","Entregas"));for(const d of deliveries)panel.append(el("p",["#"+d.order_id,datePT(d.delivery_date),d.delivery_method,d.tracking_number].filter(Boolean).join(" · "),"movement"));if(!deliveries.length)panel.append(el("p","Sem entregas carregadas."));
- panel.append(el("h4","Pagamentos"));for(const p of payments)panel.append(el("p",["#"+p.order_id,datePT(p.payment_date),fmt(p.amount)+" €",p.payment_method].filter(Boolean).join(" · "),"movement"));if(!payments.length)panel.append(el("p","Sem pagamentos carregados."));
+ panel.append(el("h4","Entregas"));for(const d of deliveries)panel.append(el("p",[orderReference(d.order_id),datePT(d.delivery_date),d.delivery_method,d.tracking_number].filter(Boolean).join(" · "),"movement"));if(!deliveries.length)panel.append(el("p","Sem entregas carregadas."));
+ panel.append(el("h4","Pagamentos"));for(const p of payments)panel.append(el("p",[orderReference(p.order_id),datePT(p.payment_date),fmt(p.amount)+" €",p.payment_method].filter(Boolean).join(" · "),"movement"));if(!payments.length)panel.append(el("p","Sem pagamentos carregados."));
  panel.scrollIntoView({block:"start"});
 }
 
@@ -216,30 +218,31 @@ async function loadCommercial(token){
  if(token!==epoch)return;
  if(customers.error||orders.error||items.error||deliveries.error||payments.error)throw (customers.error||orders.error||items.error||deliveries.error||payments.error);
  profilePayments=payments.data;profileDeliveries=deliveries.data;
+ searchRecords.orders=orders.data;
  customerRecords=customers.data;
  $("customer-edit").replaceChildren(new Option("Novo cliente",""),...customerRecords.map(c=>new Option(c.name,String(c.id))));
  const names=new Map(customers.data.map(c=>[String(c.id),c.name]));
  orderRecords=orders.data.filter(o=>!o.archived&&!["delivered","cancelled"].includes(o.status));
  itemRecords=items.data.filter(i=>orderRecords.some(o=>String(o.id)===String(i.order_id)));
- $("order-edit").replaceChildren(new Option("Nova encomenda",""),...orderRecords.map(o=>new Option("#"+o.id+" · "+(names.get(String(o.customer_id))||"Cliente #"+o.customer_id),String(o.id))));
- $("item-edit").replaceChildren(new Option("Novo artigo",""),...itemRecords.map(i=>new Option("#"+i.order_id+" · "+i.item_name,String(i.id))));
+ $("order-edit").replaceChildren(new Option("Nova encomenda",""),...orderRecords.map(o=>new Option(orderReference(o)+" · "+(names.get(String(o.customer_id))||"Cliente "+o.customer_id),String(o.id))));
+ $("item-edit").replaceChildren(new Option("Novo artigo",""),...itemRecords.map(i=>new Option(orderReference(i.order_id)+" · "+i.item_name,String(i.id))));
  $("order-customer").replaceChildren(new Option("Selecionar cliente",""),...customers.data.map(c=>new Option(c.name,String(c.id))));
  searchRecords["customers"]=customers.data;
  searchRows["customers"]=customers.data.map(c=>[c.name,c.phone,c.email,c.address,c.notes].filter(Boolean).join(" · "));
  renderSearch("customers");
  searchRecords["orders"]=orders.data;
- searchRows["orders"]=orders.data.map(o=>"#"+o.id+" · "+(names.get(String(o.customer_id))||"Cliente #"+o.customer_id)+" · "+({pending:"Pendente",confirmed:"Confirmada",in_production:"Em produção",ready:"Pronta",delivered:"Entregue",cancelled:"Cancelada"}[o.status]||o.status)+" · "+datePT(o.order_date)+(o.due_date?" · Prazo: "+datePT(o.due_date):"")+(o.notes?" · "+o.notes:""));
+ searchRows["orders"]=orders.data.map(o=>orderReference(o)+" · "+(names.get(String(o.customer_id))||"Cliente "+o.customer_id)+" · "+({pending:"Pendente",confirmed:"Confirmada",in_production:"Em produção",ready:"Pronta",delivered:"Entregue",cancelled:"Cancelada"}[o.status]||o.status)+" · "+datePT(o.order_date)+(o.due_date?" · Prazo: "+datePT(o.due_date):"")+(o.notes?" · "+o.notes:""));
  renderSearch("orders");
- $("item-order").replaceChildren(new Option("Selecionar encomenda",""),...orderRecords.map(o=>new Option("#"+o.id+" · "+(names.get(String(o.customer_id))||"Cliente #"+o.customer_id),String(o.id))));
+ $("item-order").replaceChildren(new Option("Selecionar encomenda",""),...orderRecords.map(o=>new Option(orderReference(o)+" · "+(names.get(String(o.customer_id))||"Cliente "+o.customer_id),String(o.id))));
  searchRecords["order-items"]=items.data;
- searchRows["order-items"]=items.data.map(i=>"#"+i.order_id+" · "+i.item_name+" · "+i.quantity+" × "+fmt(i.unit_price)+" € · "+[i.material_name,i.color_name,i.customization].filter(Boolean).join(" · "));
+ searchRows["order-items"]=items.data.map(i=>orderReference(i.order_id)+" · "+i.item_name+" · "+i.quantity+" × "+fmt(i.unit_price)+" € · "+[i.material_name,i.color_name,i.customization].filter(Boolean).join(" · "));
  renderSearch("order-items");
  if(!items.data.length)$("order-items").textContent="Ainda não existem artigos.";
- for(const id of ["status-order","delivery-order"]) $(id).replaceChildren(new Option("Selecionar encomenda",""),...orderRecords.map(o=>new Option("#"+o.id+" · "+(names.get(String(o.customer_id))||"Cliente #"+o.customer_id),String(o.id))));
- $("deliveries").replaceChildren(...deliveries.data.map(d=>el("p",["#"+d.order_id,datePT(d.delivery_date),d.delivery_method,d.tracking_number,d.received_by,d.notes].filter(Boolean).join(" · "),"movement")));
+ for(const id of ["status-order","delivery-order"]) $(id).replaceChildren(new Option("Selecionar encomenda",""),...orderRecords.map(o=>new Option(orderReference(o)+" · "+(names.get(String(o.customer_id))||"Cliente "+o.customer_id),String(o.id))));
+ $("deliveries").replaceChildren(...deliveries.data.map(d=>el("p",[orderReference(d.order_id),datePT(d.delivery_date),d.delivery_method,d.tracking_number,d.received_by,d.notes].filter(Boolean).join(" · "),"movement")));
  if(!deliveries.data.length)$("deliveries").textContent="Ainda não existem entregas.";
- $("payment-order").replaceChildren(new Option("Selecionar encomenda",""),...orders.data.filter(o=>o.status!=="cancelled").map(o=>new Option("#"+o.id+" · "+(names.get(String(o.customer_id))||"Cliente #"+o.customer_id),String(o.id))));
- $("payments").replaceChildren(...payments.data.map(p=>el("p",["#"+p.order_id,fmt(p.amount)+" €",datePT(p.payment_date),p.payment_method,p.reference,p.notes].filter(Boolean).join(" · "),"movement")));
+ $("payment-order").replaceChildren(new Option("Selecionar encomenda",""),...orders.data.filter(o=>o.status!=="cancelled").map(o=>new Option(orderReference(o)+" · "+(names.get(String(o.customer_id))||"Cliente "+o.customer_id),String(o.id))));
+ $("payments").replaceChildren(...payments.data.map(p=>el("p",[orderReference(p.order_id),fmt(p.amount)+" €",datePT(p.payment_date),p.payment_method,p.reference,p.notes].filter(Boolean).join(" · "),"movement")));
  if(!payments.data.length)$("payments").textContent="Ainda não existem pagamentos.";
  renderDaily(orders.data,items.data,payments.data,deliveries.data,names);
  const summary=$("commercial-summary");
@@ -249,7 +252,7 @@ async function loadCommercial(token){
  else for(const o of orders.data){
  const total=items.data.filter(i=>String(i.order_id)===String(o.id)).reduce((sum,i)=>sum+Math.round(Number(i.unit_price)*100)*Number(i.quantity),0);
  const paid=payments.data.filter(p=>String(p.order_id)===String(o.id)).reduce((sum,p)=>sum+Math.round(Number(p.amount)*100),0);
- const card=el("div",null,"summary-card");card.append(el("strong","#"+o.id+" · "+(names.get(String(o.customer_id))||"Cliente #"+o.customer_id)),el("p",({pending:"Pendente",confirmed:"Confirmada",in_production:"Em produção",ready:"Pronta para entrega",delivered:"Entregue",cancelled:"Cancelada"}[o.status]||o.status)));const metrics=el("div",null,"summary-values");for(const [label,value] of [["Artigos",total],["Recebido",paid],["Saldo",total-paid]]){const cell=el("div");cell.append(el("span",label),el("strong",fmt(value/100)+" €"));metrics.append(cell);}card.append(metrics);summary.append(card);
+ const card=el("div",null,"summary-card");card.append(el("strong",orderReference(o)+" · "+(names.get(String(o.customer_id))||"Cliente "+o.customer_id)),el("p",({pending:"Pendente",confirmed:"Confirmada",in_production:"Em produção",ready:"Pronta para entrega",delivered:"Entregue",cancelled:"Cancelada"}[o.status]||o.status)));const metrics=el("div",null,"summary-values");for(const [label,value] of [["Artigos",total],["Recebido",paid],["Saldo",total-paid]]){const cell=el("div");cell.append(el("span",label),el("strong",fmt(value/100)+" €"));metrics.append(cell);}card.append(metrics);summary.append(card);
  }
  if(!customers.data.length)$("customers").textContent="Ainda não existem clientes.";
  if(!orders.data.length)$("orders").textContent="Ainda não existem encomendas.";
@@ -304,7 +307,7 @@ $("order-edit").onchange=()=>{
  form.reset();$("order-edit").value=id;$("order-save").textContent=o?"Guardar alterações":"Criar encomenda";
  form.querySelector(".form-feedback").textContent="";
  if(!o)return;
- if(![...$("order-customer").options].some(x=>x.value===String(o.customer_id)))$("order-customer").append(new Option("Cliente #"+o.customer_id,String(o.customer_id)));
+ if(![...$("order-customer").options].some(x=>x.value===String(o.customer_id)))$("order-customer").append(new Option("Cliente "+o.customer_id,String(o.customer_id)));
  form.elements.namedItem("customer").value=String(o.customer_id);
  form.elements.namedItem("due_date").value=o.due_date||"";
  form.elements.namedItem("notes").value=o.notes||"";
