@@ -52,7 +52,7 @@ const states={archived:"Arquivado",unverified:"Por confirmar",out_of_stock:"Sem 
 const types={initial_adjustment:"Acerto inicial",purchase:"Compra",manual_adjustment:"Ajuste manual",production:"Produção",waste:"Desperdício"};
 let rows=[],active=null,busy=false,epoch=0,authorizedUser=null;
 let customerRecords=[],orderRecords=[],itemRecords=[];
-function clear(){for(const id of Object.keys(searchRows)){searchRows[id]=[];searchRecords[id]=[];$("count-"+id).textContent="";}dailyRows=[];$("daily-metrics").replaceChildren();$("daily-list").replaceChildren();$("daily-note").textContent="";orderRecords=[];itemRecords=[];for(const [id,label,button,caption] of [["order-edit","Nova encomenda","order-save","Criar encomenda"],["item-edit","Novo artigo","item-save","Adicionar artigo"]]){$(id).replaceChildren(new Option(label,""));$(button).textContent=caption;}$("item-order").disabled=false;customerRecords=[];$("customer-edit").replaceChildren(new Option("Novo cliente",""));$("customer-save").textContent="Registar cliente";$("delivery-lines").textContent="Seleciona uma encomenda.";epoch++;authorizedUser=null;rows=[];$("operations").hidden=true;$("customers").replaceChildren();$("orders").replaceChildren();$("order-customer").replaceChildren();$("new-customer").reset();$("new-order").reset();$("new-item").reset();$("item-order").replaceChildren();$("order-items").replaceChildren();$("deliveries").replaceChildren();$("payments").replaceChildren();$("commercial-summary").replaceChildren();$("payment-order").replaceChildren();$("new-payment").reset();$("status-order").replaceChildren();$("delivery-order").replaceChildren();$("order-status-form").reset();$("new-delivery").reset();$("commercial-write-status").textContent="";$("dashboard").hidden=true;$("inventory").replaceChildren();$("history").replaceChildren();$("metrics").replaceChildren();if($("operation").open)$("operation").close();active=null;}
+function clear(){profilePayments=[];profileDeliveries=[];$("customer-profile").hidden=true;$("customer-profile").replaceChildren();for(const id of Object.keys(searchRows)){searchRows[id]=[];searchRecords[id]=[];$("count-"+id).textContent="";}dailyRows=[];$("daily-metrics").replaceChildren();$("daily-list").replaceChildren();$("daily-note").textContent="";orderRecords=[];itemRecords=[];for(const [id,label,button,caption] of [["order-edit","Nova encomenda","order-save","Criar encomenda"],["item-edit","Novo artigo","item-save","Adicionar artigo"]]){$(id).replaceChildren(new Option(label,""));$(button).textContent=caption;}$("item-order").disabled=false;customerRecords=[];$("customer-edit").replaceChildren(new Option("Novo cliente",""));$("customer-save").textContent="Registar cliente";$("delivery-lines").textContent="Seleciona uma encomenda.";epoch++;authorizedUser=null;rows=[];$("operations").hidden=true;$("customers").replaceChildren();$("orders").replaceChildren();$("order-customer").replaceChildren();$("new-customer").reset();$("new-order").reset();$("new-item").reset();$("item-order").replaceChildren();$("order-items").replaceChildren();$("deliveries").replaceChildren();$("payments").replaceChildren();$("commercial-summary").replaceChildren();$("payment-order").replaceChildren();$("new-payment").reset();$("status-order").replaceChildren();$("delivery-order").replaceChildren();$("order-status-form").reset();$("new-delivery").reset();$("commercial-write-status").textContent="";$("dashboard").hidden=true;$("inventory").replaceChildren();$("history").replaceChildren();$("metrics").replaceChildren();if($("operation").open)$("operation").close();active=null;}
 async function load(){
  clear();
  const token=epoch;
@@ -142,6 +142,34 @@ function renderDaily(orders,items,payments,deliveries,names){
 const searchRows={customers:[],orders:[],"order-items":[]};
 const normalizeSearch=s=>String(s??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
 const searchRecords={customers:[],orders:[],"order-items":[]};
+let profilePayments=[],profileDeliveries=[];
+function openCustomerProfile(c){
+ const panel=$("customer-profile");panel.replaceChildren();panel.hidden=false;
+ panel.append(el("h3",c.name),el("p",[c.phone,c.email,c.address,c.notes].filter(Boolean).join(" · ")||"Sem contactos ou morada registados."));
+ const actions=el("div",null,"record-row");
+ const button=(parent,label,fn)=>{const b=el("button",label);b.type="button";b.onclick=fn;parent.append(b);};
+ button(actions,"Editar ficha",()=>{$("customer-edit").value=String(c.id);$("customer-edit").onchange();$("new-customer").scrollIntoView({block:"start"});});
+ button(actions,"Nova encomenda",()=>{$("module-orders").open=true;$("order-edit").value="";$("order-edit").onchange();$("order-customer").value=String(c.id);$("new-order").scrollIntoView({block:"start"});});
+ button(actions,"Fechar ficha",()=>{panel.hidden=true;panel.replaceChildren();});panel.append(actions);
+ const orders=searchRecords.orders.filter(o=>String(o.customer_id)===String(c.id));
+ const ids=new Set(orders.map(o=>String(o.id)));
+ const items=searchRecords["order-items"].filter(i=>ids.has(String(i.order_id)));
+ const payments=profilePayments.filter(p=>ids.has(String(p.order_id)));
+ const deliveries=profileDeliveries.filter(d=>ids.has(String(d.order_id)));
+ const incomplete=[searchRecords.orders,searchRecords["order-items"],profilePayments,profileDeliveries].some(a=>a.length>=100);
+ if(incomplete)panel.append(el("p","Histórico possivelmente incompleto: limite de 100 registos por lista."));
+ else{const total=items.filter(i=>orders.some(o=>String(o.id)===String(i.order_id)&&o.status!=="cancelled")).reduce((n,i)=>n+Math.round(Number(i.unit_price)*100)*Number(i.quantity),0);const paid=payments.filter(p=>orders.some(o=>String(o.id)===String(p.order_id)&&o.status!=="cancelled")).reduce((n,p)=>n+Math.round(Number(p.amount)*100),0);panel.append(el("p","Total não cancelado: "+fmt(total/100)+" € · Recebido: "+fmt(paid/100)+" € · Saldo: "+fmt((total-paid)/100)+" €"));}
+ panel.append(el("h4","Encomendas e artigos"));
+ const labels={pending:"Pendente",confirmed:"Confirmada",in_production:"Em produção",ready:"Pronta para entrega",delivered:"Entregue",cancelled:"Cancelada"};
+ for(const o of orders){const row=el("div",null,"summary-card");row.append(el("strong","#"+o.id+" · "+(labels[o.status]||o.status)),el("p",o.due_date?"Prazo: "+datePT(o.due_date):"Sem prazo"));
+ for(const i of items.filter(i=>String(i.order_id)===String(o.id)))row.append(el("p",i.item_name+" · "+i.quantity+" × "+fmt(i.unit_price)+" €"));
+ if(orderRecords.some(x=>String(x.id)===String(o.id)))button(row,"Editar encomenda",()=>{$("module-orders").open=true;$("order-edit").value=String(o.id);$("order-edit").onchange();$("new-order").scrollIntoView({block:"start"});});panel.append(row);}
+ if(!orders.length)panel.append(el("p","Sem encomendas carregadas."));
+ panel.append(el("h4","Entregas"));for(const d of deliveries)panel.append(el("p",["#"+d.order_id,datePT(d.delivery_date),d.delivery_method,d.tracking_number].filter(Boolean).join(" · "),"movement"));if(!deliveries.length)panel.append(el("p","Sem entregas carregadas."));
+ panel.append(el("h4","Pagamentos"));for(const p of payments)panel.append(el("p",["#"+p.order_id,datePT(p.payment_date),fmt(p.amount)+" €",p.payment_method].filter(Boolean).join(" · "),"movement"));if(!payments.length)panel.append(el("p","Sem pagamentos carregados."));
+ panel.scrollIntoView({block:"start"});
+}
+
 function renderSearch(id,customerFilter=null){
  const terms=normalizeSearch($("search-"+id).value).trim().split(/\s+/).filter(Boolean);
  const all=searchRows[id], matches=all.map((r,index)=>({r,index})).filter(({r,index})=>terms.every(term=>normalizeSearch(r).includes(term))&&(!customerFilter||String(searchRecords[id][index]?.customer_id)===customerFilter));
@@ -150,7 +178,7 @@ function renderSearch(id,customerFilter=null){
  if(!record)return row;
  const action=(label,fn)=>{const b=el("button",label);b.type="button";b.onclick=fn;row.append(b);};
  const edit=(select,module,form)=>{if(![...$(select).options].some(o=>o.value===String(record.id)))return;action("Editar",()=>{ $(module).open=true;$(select).value=String(record.id);$(select).onchange();$(form).scrollIntoView({block:"start"});});};
- if(id==="customers"){edit("customer-edit","module-customers","new-customer");action("Nova encomenda",()=>{$("module-orders").open=true;$("order-edit").value="";$("order-edit").onchange();$("order-customer").value=String(record.id);$("new-order").scrollIntoView({block:"start"});});action("Ver encomendas",()=>{$("search-orders").value="";renderSearch("orders",String(record.id));$("orders").scrollIntoView({block:"start"});});}
+ if(id==="customers"){action("Abrir ficha",()=>openCustomerProfile(record));edit("customer-edit","module-customers","new-customer");action("Nova encomenda",()=>{$("module-orders").open=true;$("order-edit").value="";$("order-edit").onchange();$("order-customer").value=String(record.id);$("new-order").scrollIntoView({block:"start"});});action("Ver encomendas",()=>{$("search-orders").value="";renderSearch("orders",String(record.id));$("orders").scrollIntoView({block:"start"});});}
  if(id==="orders")edit("order-edit","module-orders","new-order");
  if(id==="order-items")edit("item-edit","module-orders","new-item");
  return row;
@@ -187,6 +215,7 @@ async function loadCommercial(token){
  ]);
  if(token!==epoch)return;
  if(customers.error||orders.error||items.error||deliveries.error||payments.error)throw (customers.error||orders.error||items.error||deliveries.error||payments.error);
+ profilePayments=payments.data;profileDeliveries=deliveries.data;
  customerRecords=customers.data;
  $("customer-edit").replaceChildren(new Option("Novo cliente",""),...customerRecords.map(c=>new Option(c.name,String(c.id))));
  const names=new Map(customers.data.map(c=>[String(c.id),c.name]));
