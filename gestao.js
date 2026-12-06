@@ -122,7 +122,7 @@ $("operation-form").addEventListener("submit",async e=>{
 });
 $("operation").addEventListener("cancel",e=>{if(busy)e.preventDefault();});
 $("cancel").onclick=()=>{if(!busy){$("operation").close();active=null;load();}};
-$("search").oninput=render;$("refresh").onclick=load;$("retry").onclick=load;
+$("search").oninput=render;$("refresh").onclick=()=>{if(!commercialBusy){persistDraft();load();}};$("retry").onclick=load;
 $("logout").onclick=async()=>{clear();await db.auth.signOut();location.href="index.html#admin";};
 db.auth.onAuthStateChange((event,session)=>{if(!session){clear();$("logout").hidden=true;$("status").textContent="Inicia sessão na área privada do CamadaZen.";}else if(event==="SIGNED_IN"&&session.user.id!==authorizedUser){clear();setTimeout(load,0);}});
 
@@ -252,6 +252,7 @@ async function loadCommercial(token){
  $("order-edit").replaceChildren(new Option("Nova encomenda",""),...orderRecords.map(o=>new Option(orderReference(o)+" · "+(names.get(String(o.customer_id))||"Cliente "+o.customer_id),String(o.id))));
  $("item-edit").replaceChildren(new Option("Novo artigo",""),...itemRecords.map(i=>new Option(orderReference(i.order_id)+" · "+i.item_name,String(i.id))));
  $("order-customer").replaceChildren(new Option("Selecionar cliente",""),...customers.data.map(c=>new Option(c.name,String(c.id))));
+ restoreDraft();
  searchRecords["customers"]=customers.data;
  searchRows["customers"]=customers.data.map(c=>[c.name,c.phone,c.email,c.address,c.notes].filter(Boolean).join(" · "));
  renderSearch("customers");
@@ -284,7 +285,7 @@ async function loadCommercial(token){
  $("commercial-status").textContent="Até 100 registos por lista.";
  $("operations").hidden=false;
 }
-$("commercial-refresh").onclick=load;
+$("commercial-refresh").onclick=()=>{if(!commercialBusy){persistDraft();load();}};
 
 let commercialBusy=false;
 async function saveCommercial(event,table,payload,updateId=null){
@@ -347,6 +348,24 @@ $("item-edit").onchange=()=>{
  selectValues("catalog-material",catalogColors.map(c=>c.material),i.material_name||"");updateColors(i.color_name||"");
 };
 let completeRequest=null;
+function draftKey(){return authorizedUser&&!demo&&!readOnly?"cz-order-draft-v1:"+authorizedUser:null;}
+function persistDraft(){
+ const key=draftKey();if(!key||$("order-edit").value)return;
+ const f=$("new-order").elements;
+ const draft={customer:$("order-customer").value,due:f.namedItem("due_date").value,notes:f.namedItem("notes").value,lines:[...$("complete-lines").children].map(row=>Object.fromEntries([...row.querySelectorAll("[data-field]")].map(x=>[x.dataset.field,x.value]))),request:completeRequest};
+ try{sessionStorage.setItem(key,JSON.stringify(draft));}catch(e){if(completeRequest)throw Error("Não foi possível guardar a proteção de repetição no navegador.");}
+}
+function restoreDraft(){
+ const key=draftKey();if(!key)return;
+ try{const d=JSON.parse(sessionStorage.getItem(key)||"null");if(!d||!Array.isArray(d.lines)||!d.lines.length)return;
+ const f=$("new-order").elements;$("order-customer").value=d.customer;f.namedItem("due_date").value=d.due||"";f.namedItem("notes").value=d.notes||"";
+ $("complete-lines").replaceChildren();for(const line of d.lines.slice(0,100)){addCompleteLine();const row=$("complete-lines").lastElementChild;for(const k of ["catalog","item_name","material_name","color_name","quantity","unit_price","customization"]){const x=row.querySelector('[data-field="'+k+'"]');if(x.tagName==="SELECT"&&line[k]&&![...x.options].some(o=>o.value===line[k]))x.add(new Option(line[k],line[k]));x.value=line[k]??"";if(k==="material_name")x.onchange();}}
+ completeRequest=d.request||null;completeTotal();
+ if(completeRequest)$("new-order").querySelector(".form-feedback").textContent="Tentativa anterior por confirmar. Repete a gravação com os mesmos dados.";
+ }catch(e){$("new-order").querySelector(".form-feedback").textContent="Não foi possível recuperar o rascunho.";}
+}
+$("new-order").addEventListener("input",()=>persistDraft());
+$("new-order").addEventListener("change",()=>persistDraft());
 function completeTotal(){let cents=0;for(const row of $("complete-lines").children)cents+=Math.round(Number(row.querySelector('[data-field="unit_price"]').value)*100)*Number(row.querySelector('[data-field="quantity"]').value);$("complete-total").textContent="Total: "+fmt(cents/100)+" €";}
 function addCompleteLine(){
  const parent=$("complete-lines");if(parent.children.length>=100)return;
@@ -359,10 +378,10 @@ function addCompleteLine(){
  material.onchange=()=>options(color,catalogColors.filter(c=>c.material===material.value).map(c=>c.color_name));
  catalog.onchange=()=>{const i=catalogItems.find(x=>String(x.id)===catalog.value);if(i){name.value=i.name;price.value=i.price??"";completeTotal();}};
  name.required=true;qty.type="number";qty.min="1";qty.step="1";qty.value="1";qty.required=true;price.type="number";price.min="0";price.step="0.01";price.required=true;
- row.oninput=completeTotal;const remove=el("button","Remover artigo","danger-action");remove.type="button";remove.onclick=()=>{if(parent.children.length>1){row.remove();completeTotal();}};row.append(remove);parent.append(row);completeTotal();
+ row.oninput=completeTotal;const remove=el("button","Remover artigo","danger-action");remove.type="button";remove.onclick=()=>{if(parent.children.length>1){row.remove();completeTotal();persistDraft();}};row.append(remove);parent.append(row);completeTotal();
 }
 function resetComplete(){completeRequest=null;$("complete-lines").replaceChildren();addCompleteLine();}
-$("complete-add").onclick=addCompleteLine;
+$("complete-add").onclick=()=>{addCompleteLine();persistDraft();};
 async function saveComplete(e,customer_id,f){
  e.preventDefault();const status=e.currentTarget.querySelector(".form-feedback");
  if(readOnly){status.textContent="Modo de teste local: nenhuma alteração enviada.";return;}
@@ -373,7 +392,7 @@ async function saveComplete(e,customer_id,f){
  const signature=JSON.stringify(payload);if(completeRequest&&completeRequest.signature!==signature){status.textContent="Existe uma tentativa anterior por confirmar. Repõe os dados originais e repete, ou verifica a lista de encomendas antes de atualizar a página.";return;}
  completeRequest??={signature,id:crypto.randomUUID()};
  const token=epoch,user=authorizedUser;commercialBusy=true;const controls=[...$("new-order").querySelectorAll("input,select,textarea,button")];controls.forEach(b=>b.disabled=true);
- try{const session=await db.auth.getSession();if(session.error||session.data.session?.user.id!==user||token!==epoch)throw Error("Sessão alterada.");const result=await db.rpc("cz_create_order_complete",{...payload,p_request_id:completeRequest.id});if(result.error)throw result.error;if(token!==epoch)return;completeRequest=null;await load();if(authorizedUser===user)status.textContent="Encomenda completa guardada.";}
+ try{persistDraft();const session=await db.auth.getSession();if(session.error||session.data.session?.user.id!==user||token!==epoch)throw Error("Sessão alterada.");const result=await db.rpc("cz_create_order_complete",{...payload,p_request_id:completeRequest.id});if(result.error)throw result.error;if(token!==epoch)return;const key=draftKey();if(key)sessionStorage.removeItem(key);completeRequest=null;await load();if(authorizedUser===user)status.textContent="Encomenda completa guardada.";}
  catch(err){if(token===epoch)status.textContent="Não foi possível confirmar: "+err.message+". Repete com os mesmos dados.";}finally{commercialBusy=false;controls.forEach(b=>b.disabled=false);}
 }
 $("new-order").onsubmit=e=>{
