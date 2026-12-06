@@ -159,7 +159,25 @@ function renderSearch(id,customerFilter=null){
  if(!matches.length)$(id).textContent=all.length?"Nenhum resultado encontrado.":"Ainda não existem registos.";
 }
 for(const id of Object.keys(searchRows))$("search-"+id).oninput=()=>renderSearch(id);
+let catalogItems=[],catalogColors=[];
+function selectValues(id,values,selected=""){
+ const select=$(id);select.replaceChildren(new Option(id==="catalog-material"?"Selecionar material":"Selecionar cor",""),...Array.from(new Set([...values,selected].filter(Boolean))).sort((a,b)=>a.localeCompare(b,"pt")).map(v=>new Option(v,v)));select.value=selected;
+}
+function updateColors(selected=""){const material=$("catalog-material").value;selectValues("catalog-color",catalogColors.filter(c=>c.material===material).map(c=>c.color_name),selected);}
+$("catalog-material").onchange=()=>updateColors();
+$("catalog-item").onchange=()=>{const item=catalogItems.find(i=>String(i.id)===$("catalog-item").value);if(!item)return;const form=$("new-item");form.elements.namedItem("item_name").value=item.name;form.elements.namedItem("unit_price").value=item.price??"";$("catalog-note").textContent=item.price==null?"Preço sob consulta: indica o valor acordado.":"Preço de referência preenchido; podes ajustá-lo.";};
+async function loadCatalogOptions(token){
+ let prints,filaments;
+ if(demo){prints={data:[{id:1,name:"Artigo de demonstração",price:25},{id:2,name:"Projeto personalizado",price:null}]};filaments={data:[{material:"PLA",color_name:"Maçã-Verde"},{material:"PLA",color_name:"Preto"},{material:"PETG",color_name:"Branco"}]};}
+ else{[prints,filaments]=await Promise.all([db.from("catalog_prints").select("id,name,price").order("name"),db.from("catalog_filaments").select("material,color_name").order("color_name")]);}
+ if(token!==epoch)return;
+ catalogItems=prints.data||[];catalogColors=filaments.data||[];
+ $("catalog-item").replaceChildren(new Option("Artigo personalizado",""),...catalogItems.map(i=>new Option(i.name+(i.price==null?" · Sob consulta":" · "+fmt(i.price)+" €"),String(i.id))));
+ selectValues("catalog-material",catalogColors.map(c=>c.material));updateColors();
+ $("catalog-note").textContent=prints.error||filaments.error?"Não foi possível carregar todo o catálogo. Tenta atualizar operações.":"Seleciona um artigo ou escreve uma descrição personalizada.";
+}
 async function loadCommercial(token){
+ await loadCatalogOptions(token);if(token!==epoch)return;
  const [customers,orders,items,deliveries,payments]=await Promise.all([
  db.from("cz_customers").select("id,name,phone,email,address,notes,street,door_number,floor_unit,postal_code,city,country").order("name").limit(100),
  db.from("cz_orders").select("id,customer_id,status,order_date,due_date,notes,archived").order("id",{ascending:false}).limit(100),
@@ -264,11 +282,12 @@ $("order-edit").onchange=()=>{
 };
 $("item-edit").onchange=()=>{
  const id=$("item-edit").value,form=$("new-item"),i=itemRecords.find(r=>String(r.id)===id);
- form.reset();$("item-edit").value=id;$("item-save").textContent=i?"Guardar alterações":"Adicionar artigo";
+ form.reset();selectValues("catalog-material",catalogColors.map(c=>c.material));updateColors();$("item-edit").value=id;$("item-save").textContent=i?"Guardar alterações":"Adicionar artigo";
  $("item-order").disabled=!!i;form.querySelector(".form-feedback").textContent="";
  if(!i)return;
  $("item-order").value=String(i.order_id);
- for(const k of ["item_name","quantity","unit_price","material_name","color_name","customization"])form.elements.namedItem(k).value=i[k]??"";
+ for(const k of ["item_name","quantity","unit_price","customization"])form.elements.namedItem(k).value=i[k]??"";
+ selectValues("catalog-material",catalogColors.map(c=>c.material),i.material_name||"");updateColors(i.color_name||"");
 };
 $("new-order").onsubmit=e=>{
  const customer_id=e.currentTarget.elements.namedItem("customer").value;
