@@ -80,3 +80,11 @@ button.danger-action{color:#ffb5b5;border:1px solid #a52c32;background:#321719}b
 .cz-calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:.2rem;margin:.5rem 0;text-align:center;}
 .cz-calendar-grid button{min-width:0;padding:.35rem .1rem;}
 .cz-calendar-grid button[aria-pressed="true"]{background:#c3ef79;color:#18200c;}
+
+.cz-order-badges{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem;}
+.cz-status{display:inline-block;padding:.3rem .6rem;border-radius:5px;font-weight:700;font-size:.8rem;text-transform:uppercase;background:#444;color:#fff;}
+.cz-status.state-pending,.cz-status.state-confirmed,.cz-status.state-partial{background:#795800;color:#fff;}
+.cz-status.state-in_production{background:#205a9c;color:#fff;}
+.cz-status.state-ready,.cz-status.state-paid{background:#24643b;color:#fff;}
+.cz-status.state-cancelled,.cz-status.state-unpaid{background:#8c3030;color:#fff;}
+.cz-status.state-delivered,.cz-status.state-unknown{background:#555;color:#fff;}
