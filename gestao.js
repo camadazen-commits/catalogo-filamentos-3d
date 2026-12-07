@@ -364,7 +364,7 @@ function showOrderStep(n){
  $("order-step-nav").hidden=editing;$("order-save").hidden=!editing&&n!==3;
  $("order-prev").hidden=n===0;$("order-next").hidden=n===3;
  $("order-step-label").textContent=["1 de 4 · Cliente","2 de 4 · Artigos","3 de 4 · Prazo e observações","4 de 4 · Confirmar"][n];
- if(n===3){const f=$("new-order").elements;const summary=$("order-review");summary.replaceChildren(el("p","Cliente: "+($("order-customer").selectedOptions[0]?.textContent||"")),el("p","Prazo: "+(f.namedItem("due_date").value||"Sem prazo")));for(const row of $("complete-lines").children){const get=k=>row.querySelector('[data-field="'+k+'"]').value;summary.append(el("p",get("item_name")+" · "+get("material_name")+" · "+get("color_name")+" · "+get("quantity")+" × "+get("unit_price")+" €"));}summary.append(el("strong",$("complete-total").textContent));}
+ if(n===3){const f=$("new-order").elements;const summary=$("order-review");summary.replaceChildren(el("p","Cliente: "+($("order-customer").selectedOptions[0]?.textContent||"")),el("p","Prazo: "+(datePT(f.namedItem("due_date").value)||"Sem prazo")));for(const row of $("complete-lines").children){const get=k=>row.querySelector('[data-field="'+k+'"]').value;summary.append(el("p",get("item_name")+" · "+get("material_name")+" · "+get("color_name")+" · "+get("quantity")+" × "+get("unit_price")+" €"));}summary.append(el("strong",$("complete-total").textContent));}
 }
 $("order-prev").onclick=()=>showOrderStep(Math.max(0,orderStep-1));
 $("order-next").onclick=()=>{const panel=document.querySelector('#new-order [data-step="'+orderStep+'"]');for(const x of panel.querySelectorAll("input,select,textarea"))if(!x.reportValidity())return;showOrderStep(Math.min(3,orderStep+1));};
