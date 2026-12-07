@@ -70,3 +70,13 @@ button.danger-action{color:#ffb5b5;border:1px solid #a52c32;background:#321719}b
 #new-order [data-step],#order-step-nav{grid-column:1/-1}#new-order [hidden]{display:none!important}.complete-line{grid-template-columns:repeat(4,minmax(0,1fr))}.complete-line label:nth-child(1),.complete-line label:nth-child(2),.complete-line label:nth-child(7){grid-column:span 2}.complete-line input,.complete-line select{min-width:0;width:100%}#order-step-nav button{margin-right:.5rem}@media(max-width:700px){.complete-line{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 #daily-metrics button.daily-card span{color:#e5e5e5!important}#daily-metrics button.daily-card:is(.daily-amber,.daily-blue,.daily-green,.daily-red) span{color:#fff!important}#daily-list .order-state{display:inline-block;flex:0 0 auto;padding:.3rem .6rem;border-radius:5px;font-weight:700;font-size:.8rem;text-transform:uppercase;background:#333;color:#fff}#daily-list .state-pending{background:#493319;color:#ffc66d}#daily-list .state-confirmed{background:#263b19;color:#c2f078}#daily-list .state-in_production{background:#183759;color:#a6d1ff}#daily-list .state-ready{background:#205b32;color:#d0ffda}#daily-list .state-delivered{background:#333;color:#eee}#daily-list .state-cancelled{background:#552329;color:#ffc0c0}
+
+.cz-date-native{position:absolute!important;width:1px!important;height:1px!important;opacity:0;pointer-events:none;}
+.cz-calendar-wrap{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;position:relative;}
+.cz-calendar-wrap>input{flex:1;min-width:8rem;width:auto;}
+.cz-calendar-panel{flex-basis:100%;padding:.75rem;border:1px solid currentColor;border-radius:.5rem;}
+.cz-calendar-panel[hidden]{display:none!important;}
+.cz-calendar-nav{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,1fr) auto;gap:.25rem;}
+.cz-calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:.2rem;margin:.5rem 0;text-align:center;}
+.cz-calendar-grid button{min-width:0;padding:.35rem .1rem;}
+.cz-calendar-grid button[aria-pressed="true"]{background:#c3ef79;color:#18200c;}
