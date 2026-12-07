@@ -333,7 +333,19 @@ async function loadCommercial(token){
  for(const id of ["status-order","delivery-order"]) $(id).replaceChildren(new Option("Selecionar encomenda",""),...orderRecords.filter(o=>id!=="delivery-order"||o.status==="ready").map(o=>new Option(orderReference(o)+" · "+(names.get(String(o.customer_id))||"Cliente "+o.customer_id)+" · "+items.data.filter(i=>String(i.order_id)===String(o.id)).map(i=>i.quantity+" × "+i.item_name).join("; ")+" · "+({pending:"Pendente",confirmed:"Confirmada",in_production:"Em produção",ready:"Pronta"}[o.status]||o.status),String(o.id))));
  $("deliveries").replaceChildren(...deliveries.data.map(d=>{const label=[orderReference(d.order_id),datePT(d.delivery_date),d.delivery_method,d.tracking_number,d.received_by,d.notes].filter(Boolean).join(" · ");const row=el("div",null,"movement record-row");row.append(el("span",label),orderBadges(orders.data.find(o=>String(o.id)===String(d.order_id))),deleteButton("delivery",d.id,label));return row;}));
  if(!deliveries.data.length)$("deliveries").textContent="Ainda não existem entregas.";
- $("payment-order").replaceChildren(new Option("Selecionar encomenda",""),...orders.data.filter(o=>o.status!=="cancelled").map(o=>new Option(orderReference(o)+" · "+(names.get(String(o.customer_id))||"Cliente "+o.customer_id),String(o.id))));
+ const paymentCandidates=await Promise.all(orders.data.filter(o=>o.status!=="cancelled").map(async o=>{
+ const id=String(o.id);
+ let lines=items.data.filter(i=>String(i.order_id)===id),receipts=payments.data.filter(p=>String(p.order_id)===id);
+ if(items.data.length>=100||payments.data.length>=100){
+ const [a,b]=await Promise.all([db.from("cz_order_items").select("quantity,unit_price").eq("order_id",id).limit(1000),db.from("cz_payments").select("amount").eq("order_id",id).limit(1000)]);
+ if(a.error||b.error||a.data.length>=1000||b.data.length>=1000)return null;
+ lines=a.data;receipts=b.data;
+ }
+ const balance=lines.reduce((n,i)=>n+Math.round(Number(i.unit_price)*100)*Number(i.quantity),0)-receipts.reduce((n,p)=>n+Math.round(Number(p.amount)*100),0);
+ return balance>0?new Option(orderReference(o)+" · "+(names.get(String(o.customer_id))||"Cliente "+o.customer_id)+" · Por receber: "+fmt(balance/100)+" €",id):null;
+ }));
+ if(token!==epoch)return;
+ $("payment-order").replaceChildren(new Option(paymentCandidates.some(Boolean)?"Selecionar encomenda":"Sem encomendas com saldo confirmado",""),...paymentCandidates.filter(Boolean));
  $("payments").replaceChildren(...payments.data.map(p=>{const label=[orderReference(p.order_id),fmt(p.amount)+" €",datePT(p.payment_date),p.payment_method,p.reference,p.notes].filter(Boolean).join(" · ");const row=el("div",null,"movement record-row");row.append(el("span",label),orderBadges(orders.data.find(o=>String(o.id)===String(p.order_id))),deleteButton("payment",p.id,label));return row;}));
  if(!payments.data.length)$("payments").textContent="Ainda não existem pagamentos.";
  renderDaily(orders.data,items.data,payments.data,deliveries.data,names);
