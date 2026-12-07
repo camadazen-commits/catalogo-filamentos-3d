@@ -243,6 +243,21 @@ async function deleteCommercial(entity,id,label){
  if(token!==epoch)return;await load();if(authorizedUser===user)alert(demo?"Registo fictício eliminado.":"Registo eliminado.");
  }catch(e){if(token===epoch)alert("Não foi possível confirmar a eliminação: "+e.message+". Verifica a lista antes de repetir.");}finally{commercialBusy=false;buttons.forEach(b=>b.disabled=false);}
 }
+function orderBadges(o){
+ const box=el("div",null,"cz-order-badges");
+ if(!o)return box;
+ const labels={pending:"Pendente",confirmed:"Confirmada",in_production:"Em produção",ready:"Pronta",delivered:"Entregue",cancelled:"Cancelada"};
+ box.append(el("span",labels[o.status]||o.status,"cz-status state-"+o.status));
+ if(searchRecords["order-items"].length>=100||profilePayments.length>=100){box.append(el("span","Saldo por confirmar","cz-status state-unknown"));return box;}
+ const items=searchRecords["order-items"].filter(i=>String(i.order_id)===String(o.id));
+ const total=items.reduce((n,i)=>n+Math.round(Number(i.unit_price)*100)*Number(i.quantity),0);
+ const paid=profilePayments.filter(p=>String(p.order_id)===String(o.id)).reduce((n,p)=>n+Math.round(Number(p.amount)*100),0);
+ if(o.status==="cancelled"&&!paid)return box;
+ const state=!items.length?"unknown":paid>=total?"paid":paid>0?"partial":"unpaid";
+ box.append(el("span",({unknown:"Sem artigos",paid:"Paga",partial:"Parcialmente paga",unpaid:"Por pagar"})[state],"cz-status state-"+state));
+ if(state==="partial"||state==="unpaid")box.append(el("small","Por receber: "+fmt((total-paid)/100)+" €"));
+ return box;
+}
 function renderSearch(id,customerFilter=null){
  const terms=normalizeSearch($("search-"+id).value).trim().split(/\s+/).filter(Boolean);
  const all=searchRows[id], matches=all.map((r,index)=>({r,index})).filter(({r,index})=>terms.every(term=>normalizeSearch(r).includes(term))&&(!customerFilter||String(searchRecords[id][index]?.customer_id)===customerFilter));
@@ -252,7 +267,7 @@ function renderSearch(id,customerFilter=null){
  const action=(label,fn)=>{const b=el("button",label);b.type="button";b.onclick=fn;row.append(b);};
  const edit=(select,module,form)=>{if(![...$(select).options].some(o=>o.value===String(record.id)))return;action("Editar",()=>{ $(module).open=true;$(select).value=String(record.id);$(select).onchange();revealEntry($(form));});};
  if(id==="customers"){action("Abrir ficha",()=>openCustomerProfile(record));edit("customer-edit","module-customers","new-customer");action("Nova encomenda",()=>{$("module-orders").open=true;$("order-edit").value="";$("order-edit").onchange();$("order-customer").value=String(record.id);revealEntry($("new-order"));});action("Ver encomendas",()=>{$("search-orders").value="";renderSearch("orders",String(record.id));$("orders").scrollIntoView({block:"start"});});}
- if(id==="orders")edit("order-edit","module-orders","new-order");
+ if(id==="orders"){row.append(orderBadges(record));edit("order-edit","module-orders","new-order");}
  if(id==="order-items")edit("item-edit","module-orders","new-item");
  row.append(deleteButton({customers:"customer",orders:"order","order-items":"item"}[id],record.id,r));
  return row;
@@ -293,7 +308,7 @@ async function loadCommercial(token){
  ]);
  if(token!==epoch)return;
  if(customers.error||orders.error||items.error||deliveries.error||payments.error)throw (customers.error||orders.error||items.error||deliveries.error||payments.error);
- profilePayments=payments.data;profileDeliveries=deliveries.data;
+ profilePayments=payments.data;profileDeliveries=deliveries.data;searchRecords["order-items"]=items.data;
  searchRecords.orders=orders.data;
  customerRecords=customers.data;
  $("customer-edit").replaceChildren(new Option("Novo cliente",""),...customerRecords.map(c=>new Option(c.name,String(c.id))));
@@ -316,10 +331,10 @@ async function loadCommercial(token){
  renderSearch("order-items");
  if(!items.data.length)$("order-items").textContent="Ainda não existem artigos.";
  for(const id of ["status-order","delivery-order"]) $(id).replaceChildren(new Option("Selecionar encomenda",""),...orderRecords.filter(o=>id!=="delivery-order"||o.status==="ready").map(o=>new Option(orderReference(o)+" · "+(names.get(String(o.customer_id))||"Cliente "+o.customer_id)+" · "+items.data.filter(i=>String(i.order_id)===String(o.id)).map(i=>i.quantity+" × "+i.item_name).join("; ")+" · "+({pending:"Pendente",confirmed:"Confirmada",in_production:"Em produção",ready:"Pronta"}[o.status]||o.status),String(o.id))));
- $("deliveries").replaceChildren(...deliveries.data.map(d=>{const label=[orderReference(d.order_id),datePT(d.delivery_date),d.delivery_method,d.tracking_number,d.received_by,d.notes].filter(Boolean).join(" · ");const row=el("div",null,"movement record-row");row.append(el("span",label),deleteButton("delivery",d.id,label));return row;}));
+ $("deliveries").replaceChildren(...deliveries.data.map(d=>{const label=[orderReference(d.order_id),datePT(d.delivery_date),d.delivery_method,d.tracking_number,d.received_by,d.notes].filter(Boolean).join(" · ");const row=el("div",null,"movement record-row");row.append(el("span",label),orderBadges(orders.data.find(o=>String(o.id)===String(d.order_id))),deleteButton("delivery",d.id,label));return row;}));
  if(!deliveries.data.length)$("deliveries").textContent="Ainda não existem entregas.";
  $("payment-order").replaceChildren(new Option("Selecionar encomenda",""),...orders.data.filter(o=>o.status!=="cancelled").map(o=>new Option(orderReference(o)+" · "+(names.get(String(o.customer_id))||"Cliente "+o.customer_id),String(o.id))));
- $("payments").replaceChildren(...payments.data.map(p=>{const label=[orderReference(p.order_id),fmt(p.amount)+" €",datePT(p.payment_date),p.payment_method,p.reference,p.notes].filter(Boolean).join(" · ");const row=el("div",null,"movement record-row");row.append(el("span",label),deleteButton("payment",p.id,label));return row;}));
+ $("payments").replaceChildren(...payments.data.map(p=>{const label=[orderReference(p.order_id),fmt(p.amount)+" €",datePT(p.payment_date),p.payment_method,p.reference,p.notes].filter(Boolean).join(" · ");const row=el("div",null,"movement record-row");row.append(el("span",label),orderBadges(orders.data.find(o=>String(o.id)===String(p.order_id))),deleteButton("payment",p.id,label));return row;}));
  if(!payments.data.length)$("payments").textContent="Ainda não existem pagamentos.";
  renderDaily(orders.data,items.data,payments.data,deliveries.data,names);
  const summary=$("commercial-summary");
@@ -329,7 +344,7 @@ async function loadCommercial(token){
  else for(const o of orders.data){
  const total=items.data.filter(i=>String(i.order_id)===String(o.id)).reduce((sum,i)=>sum+Math.round(Number(i.unit_price)*100)*Number(i.quantity),0);
  const paid=payments.data.filter(p=>String(p.order_id)===String(o.id)).reduce((sum,p)=>sum+Math.round(Number(p.amount)*100),0);
- const card=el("div",null,"summary-card");card.append(el("strong",orderReference(o)+" · "+(names.get(String(o.customer_id))||"Cliente "+o.customer_id)),el("p",({pending:"Pendente",confirmed:"Confirmada",in_production:"Em produção",ready:"Pronta para entrega",delivered:"Entregue",cancelled:"Cancelada"}[o.status]||o.status)));const metrics=el("div",null,"summary-values");for(const [label,value] of [["Artigos",total],["Recebido",paid],["Saldo",total-paid]]){const cell=el("div");cell.append(el("span",label),el("strong",fmt(value/100)+" €"));metrics.append(cell);}card.append(metrics);summary.append(card);
+ const card=el("div",null,"summary-card");card.append(el("strong",orderReference(o)+" · "+(names.get(String(o.customer_id))||"Cliente "+o.customer_id)),el("p",({pending:"Pendente",confirmed:"Confirmada",in_production:"Em produção",ready:"Pronta para entrega",delivered:"Entregue",cancelled:"Cancelada"}[o.status]||o.status)));const metrics=el("div",null,"summary-values");for(const [label,value] of [["Artigos",total],["Recebido",paid],["Saldo",total-paid]]){const cell=el("div");cell.append(el("span",label),el("strong",fmt(value/100)+" €"));metrics.append(cell);}card.append(orderBadges(o),metrics);summary.append(card);
  }
  if(!customers.data.length)$("customers").textContent="Ainda não existem clientes.";
  if(!orders.data.length)$("orders").textContent="Ainda não existem encomendas.";
