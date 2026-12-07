@@ -45,7 +45,7 @@ function demoClient(){
  const existing=tables.cz_deliveries.find(r=>r.request_id===p.p_request_id);if(existing)return {data:existing.id};
  const items=tables.cz_order_items.filter(r=>same(r.order_id,p.p_order_id));
  const delivered=id=>tables.cz_delivery_items.filter(r=>same(r.order_item_id,id)).reduce((n,r)=>n+r.quantity,0);
- if(!o||["delivered","cancelled"].includes(o.status)||!p.p_items.length||new Set(p.p_items.map(r=>String(r.order_item_id))).size!==p.p_items.length||p.p_items.some(r=>{const i=items.find(i=>same(i.id,r.order_item_id));return !i||!Number.isInteger(r.quantity)||r.quantity<=0||r.quantity+delivered(i.id)>i.quantity;}))return {error:{code:"P0001",message:"Entrega inválida ou quantidade superior à pendente."}};
+ if(!o||o.status!=="ready"||o.archived||!p.p_items.length||new Set(p.p_items.map(r=>String(r.order_item_id))).size!==p.p_items.length||p.p_items.some(r=>{const i=items.find(i=>same(i.id,r.order_item_id));return !i||!Number.isInteger(r.quantity)||r.quantity<=0||r.quantity+delivered(i.id)>i.quantity;}))return {error:{code:"P0001",message:"Entrega inválida ou quantidade superior à pendente."}};
  const d=insert("cz_deliveries",{order_id:o.id,request_id:p.p_request_id,...Object.fromEntries(["delivery_date","delivery_method","tracking_number","received_by","notes"].map(k=>[k,p["p_"+k]]))});
  for(const r of p.p_items)insert("cz_delivery_items",{delivery_id:d.id,order_item_id:r.order_item_id,quantity:r.quantity});
  if(items.every(i=>delivered(i.id)>=i.quantity))o.status="delivered";
@@ -289,7 +289,7 @@ async function loadCommercial(token){
  searchRows["order-items"]=items.data.map(i=>orderReference(i.order_id)+" · "+i.item_name+" · "+i.quantity+" × "+fmt(i.unit_price)+" € · "+[i.material_name,i.color_name,i.customization].filter(Boolean).join(" · "));
  renderSearch("order-items");
  if(!items.data.length)$("order-items").textContent="Ainda não existem artigos.";
- for(const id of ["status-order","delivery-order"]) $(id).replaceChildren(new Option("Selecionar encomenda",""),...orderRecords.map(o=>new Option(orderReference(o)+" · "+(names.get(String(o.customer_id))||"Cliente "+o.customer_id)+" · "+items.data.filter(i=>String(i.order_id)===String(o.id)).map(i=>i.quantity+" × "+i.item_name).join("; ")+" · "+({pending:"Pendente",confirmed:"Confirmada",in_production:"Em produção",ready:"Pronta"}[o.status]||o.status),String(o.id))));
+ for(const id of ["status-order","delivery-order"]) $(id).replaceChildren(new Option("Selecionar encomenda",""),...orderRecords.filter(o=>id!=="delivery-order"||o.status==="ready").map(o=>new Option(orderReference(o)+" · "+(names.get(String(o.customer_id))||"Cliente "+o.customer_id)+" · "+items.data.filter(i=>String(i.order_id)===String(o.id)).map(i=>i.quantity+" × "+i.item_name).join("; ")+" · "+({pending:"Pendente",confirmed:"Confirmada",in_production:"Em produção",ready:"Pronta"}[o.status]||o.status),String(o.id))));
  $("deliveries").replaceChildren(...deliveries.data.map(d=>{const label=[orderReference(d.order_id),datePT(d.delivery_date),d.delivery_method,d.tracking_number,d.received_by,d.notes].filter(Boolean).join(" · ");const row=el("div",null,"movement record-row");row.append(el("span",label),deleteButton("delivery",d.id,label));return row;}));
  if(!deliveries.data.length)$("deliveries").textContent="Ainda não existem entregas.";
  $("payment-order").replaceChildren(new Option("Selecionar encomenda",""),...orders.data.filter(o=>o.status!=="cancelled").map(o=>new Option(orderReference(o)+" · "+(names.get(String(o.customer_id))||"Cliente "+o.customer_id),String(o.id))));
@@ -485,6 +485,7 @@ $("new-delivery").onsubmit=async e=>{
  e.preventDefault();
  const form=e.currentTarget,status=form.querySelector(".form-feedback"),f=new FormData(form);
  const items=[...$("delivery-lines").querySelectorAll("input[data-item]")].filter(i=>Number(i.value)>0).map(i=>({order_item_id:i.dataset.item,quantity:Number(i.value)}));
+ if(!orderRecords.some(o=>String(o.id)===String(f.get("order"))&&o.status==="ready")){status.textContent="A encomenda tem de estar pronta para entrega.";return;}
  if(!items.length){status.textContent="Indica pelo menos uma quantidade a entregar.";return;}
  if(!form.reportValidity())return;
  if(readOnly){status.textContent="Modo de teste local: nenhuma alteração enviada.";return;}
