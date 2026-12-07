@@ -62,7 +62,21 @@ const types={initial_adjustment:"Acerto inicial",purchase:"Compra",manual_adjust
 let rows=[],active=null,busy=false,epoch=0,authorizedUser=null;
 let customerRecords=[],orderRecords=[],itemRecords=[];
 function localDateKey(){const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");}
-function prepareDates(){const today=localDateKey();for(const x of document.querySelectorAll('#operations input[type="date"]')){x.min="2000-01-01";x.max="2100-12-31";if(x.name!=="due_date"){x.defaultValue=today;if(!x.value)x.value=today;}}}
+function prepareDates(){
+ const today=localDateKey();
+ for(const x of document.querySelectorAll('#operations input[type="date"]')){
+  x.min="2000-01-01";x.max="2100-12-31";x.lang="pt-PT";
+  if(x.name!=="due_date"){x.defaultValue=today;if(!x.value)x.value=today;}
+  if(!x.nextElementSibling?.classList.contains("date-format-preview")){
+   const hint=document.createElement("small");hint.className="date-format-preview";hint.setAttribute("aria-live","polite");x.after(hint);
+   const sync=()=>{hint.textContent=x.value?datePT(x.value):"DD/MM/AAAA";};
+   x.addEventListener("input",sync);x.addEventListener("change",sync);
+   x.form?.addEventListener("reset",()=>queueMicrotask(sync));
+  }
+  x.nextElementSibling.textContent=x.value?datePT(x.value):"DD/MM/AAAA";
+ }
+}
+
 function clear(){completeRequest=null;$("complete-lines").replaceChildren();$("complete-items").hidden=false;profilePayments=[];profileDeliveries=[];$("customer-profile").hidden=true;$("customer-profile").replaceChildren();for(const id of Object.keys(searchRows)){searchRows[id]=[];searchRecords[id]=[];$("count-"+id).textContent="";}dailyRows=[];$("daily-metrics").replaceChildren();$("daily-list").replaceChildren();$("daily-note").textContent="";orderRecords=[];itemRecords=[];for(const [id,label,button,caption] of [["order-edit","Nova encomenda","order-save","Criar encomenda"],["item-edit","Novo artigo","item-save","Adicionar artigo"]]){$(id).replaceChildren(new Option(label,""));$(button).textContent=caption;}$("item-order").disabled=false;customerRecords=[];$("customer-edit").replaceChildren(new Option("Novo cliente",""));$("customer-save").textContent="Registar cliente";$("delivery-lines").textContent="Seleciona uma encomenda.";epoch++;authorizedUser=null;rows=[];$("operations").hidden=true;$("customers").replaceChildren();$("orders").replaceChildren();$("order-customer").replaceChildren();$("new-customer").reset();$("new-order").reset();$("new-item").reset();$("item-order").replaceChildren();$("order-items").replaceChildren();$("deliveries").replaceChildren();$("payments").replaceChildren();$("commercial-summary").replaceChildren();$("payment-order").replaceChildren();$("new-payment").reset();$("status-order").replaceChildren();$("delivery-order").replaceChildren();$("order-status-form").reset();$("new-delivery").reset();prepareDates();$("commercial-write-status").textContent="";$("dashboard").hidden=true;$("inventory").replaceChildren();$("history").replaceChildren();$("metrics").replaceChildren();if($("operation").open)$("operation").close();active=null;}
 async function load(){
  clear();
