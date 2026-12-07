@@ -563,17 +563,18 @@ $("new-delivery").onsubmit=async e=>{
  finally{commercialBusy=false;buttons.forEach(b=>b.disabled=false);}
 };
 const paymentForm=$("new-payment");
-const paymentBox=el("div",null,"summary-card");paymentBox.id="payment-details";paymentBox.setAttribute("aria-live","polite");paymentForm.prepend(paymentBox);
+const paymentBox=el("div",null,"summary-card");paymentBox.id="payment-details";paymentBox.setAttribute("aria-live","polite");paymentForm.prepend(paymentBox);paymentBox.style.gridColumn="1/-1";paymentBox.hidden=true;
 const amountInput=paymentForm.elements.namedItem("amount");
 function renderPaymentBalance(){
  const preview=$("payment-balance-preview");if(!preview||!paymentDetails)return;
- const cents=Math.round(Number(amountInput.value)*100);
- preview.textContent=cents>paymentDetails.balance?"O valor excede o saldo em dívida.":"Saldo após pagamento: "+fmt((paymentDetails.balance-Math.max(0,cents||0))/100)+" €";
+ const cents=Math.max(0,Math.round(Number(amountInput.value)*100)||0);
+ const tip=Math.max(0,cents-paymentDetails.balance);
+ preview.textContent="Pagamento da encomenda: "+fmt(Math.min(cents,paymentDetails.balance)/100)+" € · Gorjeta: "+fmt(tip/100)+" € · Saldo após pagamento: "+fmt(Math.max(0,paymentDetails.balance-cents)/100)+" €";
 }
 amountInput.addEventListener("input",renderPaymentBalance);
 $("payment-order").onchange=async()=>{
  const id=$("payment-order").value,seq=++paymentSequence,token=epoch;
- paymentDetails=null;amountInput.value="";amountInput.removeAttribute("max");paymentBox.textContent=id?"A consultar valores…":"Seleciona uma encomenda.";
+ paymentDetails=null;paymentBox.hidden=!id;amountInput.value="";amountInput.removeAttribute("max");paymentBox.textContent=id?"A consultar valores…":"Seleciona uma encomenda.";
  if(!id)return;
  try{
  const [items,payments]=await Promise.all([db.from("cz_order_items").select("item_name,quantity,unit_price").eq("order_id",id).limit(1000),db.from("cz_payments").select("amount,payment_date,payment_method").eq("order_id",id).limit(1000)]);
@@ -582,7 +583,7 @@ $("payment-order").onchange=async()=>{
  const total=items.data.reduce((n,i)=>n+Math.round(Number(i.unit_price)*100)*Number(i.quantity),0);
  const paid=payments.data.reduce((n,p)=>n+Math.round(Number(p.amount)*100),0);
  const balance=Math.max(0,total-paid);
- paymentDetails={id,balance};amountInput.max=(balance/100).toFixed(2);
+ paymentDetails={id,balance};
  paymentBox.replaceChildren(el("strong","Artigos da encomenda"),...items.data.map(i=>el("p",i.quantity+" × "+i.item_name+" · "+fmt(i.unit_price)+" € / un. · "+fmt(Math.round(Number(i.unit_price)*100)*Number(i.quantity)/100)+" €")));
  paymentBox.append(el("p","Total: "+fmt(total/100)+" €"),el("p","Recebido: "+fmt(paid/100)+" €"),el("strong","Por receber: "+fmt(balance/100)+" €"));
  for(const p of payments.data)paymentBox.append(el("p",datePT(p.payment_date)+" · "+fmt(p.amount)+" € · "+(p.payment_method||"")));
@@ -593,8 +594,10 @@ $("payment-order").onchange=async()=>{
 $("new-payment").onsubmit=e=>{
  const f=new FormData(e.currentTarget),order_id=String(f.get("order")),amount=Number(f.get("amount")),payment_date=String(f.get("payment_date"));
  if(!/^\d+$/.test(order_id)||!Number.isFinite(amount)||amount<=0||!/^\d{4}-\d{2}-\d{2}$/.test(payment_date)){e.preventDefault();$("commercial-write-status").textContent="Verifica os dados do pagamento.";return;}
- if(!paymentDetails||paymentDetails.id!==order_id||Math.round(amount*100)>paymentDetails.balance){e.preventDefault();$("commercial-write-status").textContent="Confirma o saldo da encomenda antes de registar o pagamento.";return;}
- saveCommercial(e,"cz_payments",{order_id,amount,payment_date,...Object.fromEntries(["payment_method","reference","notes"].map(k=>[k,String(f.get(k)||"").trim()||null]))});
+ if(!paymentDetails||paymentDetails.id!==order_id||paymentDetails.balance<=0||Math.abs(amount*100-Math.round(amount*100))>0.000001){e.preventDefault();$("commercial-write-status").textContent="Confirma o saldo da encomenda antes de registar o pagamento.";return;}
+ const cents=Math.round(amount*100),tip=Math.max(0,cents-paymentDetails.balance);
+ if(tip>0&&!window.confirm("Confirmas a gorjeta de "+fmt(tip/100)+" €?")){e.preventDefault();return;}
+ saveCommercial(e,"cz_payments",{order_id,amount:Math.min(cents,paymentDetails.balance)/100,...(tip>0?{tip_amount:tip/100}:{}),payment_date,...Object.fromEntries(["payment_method","reference","notes"].map(k=>[k,String(f.get(k)||"").trim()||null]))});
 };
 
 if(demo){$("logout").textContent="Sair da demonstração";$("logout").onclick=()=>location.href="gestao.html";}load();
