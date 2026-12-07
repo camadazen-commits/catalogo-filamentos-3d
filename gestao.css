@@ -72,14 +72,20 @@ button.danger-action{color:#ffb5b5;border:1px solid #a52c32;background:#321719}b
 #daily-metrics button.daily-card span{color:#e5e5e5!important}#daily-metrics button.daily-card:is(.daily-amber,.daily-blue,.daily-green,.daily-red) span{color:#fff!important}#daily-list .order-state{display:inline-block;flex:0 0 auto;padding:.3rem .6rem;border-radius:5px;font-weight:700;font-size:.8rem;text-transform:uppercase;background:#333;color:#fff}#daily-list .state-pending{background:#493319;color:#ffc66d}#daily-list .state-confirmed{background:#263b19;color:#c2f078}#daily-list .state-in_production{background:#183759;color:#a6d1ff}#daily-list .state-ready{background:#205b32;color:#d0ffda}#daily-list .state-delivered{background:#333;color:#eee}#daily-list .state-cancelled{background:#552329;color:#ffc0c0}
 
 .cz-date-native{position:absolute!important;width:1px!important;height:1px!important;opacity:0;pointer-events:none;}
-.cz-calendar-wrap{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;position:relative;}
-.cz-calendar-wrap>input{flex:1;min-width:8rem;width:auto;}
-.cz-calendar-panel{flex-basis:100%;padding:.75rem;border:1px solid currentColor;border-radius:.5rem;}
-.cz-calendar-panel[hidden]{display:none!important;}
-.cz-calendar-nav{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,1fr) auto;gap:.25rem;}
-.cz-calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:.2rem;margin:.5rem 0;text-align:center;}
-.cz-calendar-grid button{min-width:0;padding:.35rem .1rem;}
-.cz-calendar-grid button[aria-pressed="true"]{background:#c3ef79;color:#18200c;}
+#operations .cz-calendar-wrap{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;position:relative;min-width:0;}
+#operations .cz-calendar-wrap>input{flex:1 1 7rem;min-width:0;width:0;}
+#operations form .cz-calendar-wrap button{grid-column:auto;justify-self:stretch;margin:0;}
+#operations .cz-calendar-panel{position:absolute;top:calc(100% + .35rem);left:0;z-index:30;width:320px;max-width:calc(100vw - 3rem);padding:.65rem;background:var(--panel);color:var(--text);border:1px solid #666;border-radius:10px;box-shadow:0 8px 24px #0009;}
+#operations .cz-calendar-panel[hidden]{display:none!important;}
+#operations .cz-calendar-nav{display:grid;grid-template-columns:30px minmax(0,1fr) 76px 30px;gap:.25rem;align-items:center;}
+#operations .cz-calendar-nav select{width:100%;min-width:0;padding:.35rem .2rem;font-size:.85rem;}
+#operations .cz-calendar-nav button{padding:.35rem 0;}
+#operations .cz-calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:.2rem;margin:.5rem 0;text-align:center;}
+#operations .cz-calendar-grid>span{font-size:.75rem;color:var(--muted);}
+#operations form .cz-calendar-grid>button{grid-column:auto;justify-self:stretch;min-width:0;width:100%;height:34px;padding:0;background:var(--panel2);color:var(--text);border:1px solid transparent;}
+#operations form .cz-calendar-grid>button:hover{border-color:var(--green);}
+#operations form .cz-calendar-grid>button[aria-pressed="true"]{background:var(--green);color:#18200c;}
+#operations .cz-calendar-panel>button{margin-right:.4rem;padding:.4rem .7rem;}
 
 .cz-order-badges{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem;}
 .cz-status{display:inline-block;padding:.3rem .6rem;border-radius:5px;font-weight:700;font-size:.8rem;text-transform:uppercase;background:#444;color:#fff;}
