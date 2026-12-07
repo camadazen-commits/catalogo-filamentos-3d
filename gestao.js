@@ -77,7 +77,7 @@ function prepareDates(){
  }
 }
 
-function clear(){completeRequest=null;$("complete-lines").replaceChildren();$("complete-items").hidden=false;profilePayments=[];profileDeliveries=[];$("customer-profile").hidden=true;$("customer-profile").replaceChildren();for(const id of Object.keys(searchRows)){searchRows[id]=[];searchRecords[id]=[];$("count-"+id).textContent="";}dailyRows=[];$("daily-metrics").replaceChildren();$("daily-list").replaceChildren();$("daily-note").textContent="";orderRecords=[];itemRecords=[];for(const [id,label,button,caption] of [["order-edit","Nova encomenda","order-save","Criar encomenda"],["item-edit","Novo artigo","item-save","Adicionar artigo"]]){$(id).replaceChildren(new Option(label,""));$(button).textContent=caption;}$("item-order").disabled=false;customerRecords=[];$("customer-edit").replaceChildren(new Option("Novo cliente",""));$("customer-save").textContent="Registar cliente";$("delivery-lines").textContent="Seleciona uma encomenda.";epoch++;authorizedUser=null;rows=[];$("operations").hidden=true;$("customers").replaceChildren();$("orders").replaceChildren();$("order-customer").replaceChildren();$("new-customer").reset();$("new-order").reset();$("new-item").reset();$("item-order").replaceChildren();$("order-items").replaceChildren();$("deliveries").replaceChildren();$("payments").replaceChildren();$("commercial-summary").replaceChildren();$("payment-order").replaceChildren();$("new-payment").reset();$("status-order").replaceChildren();$("delivery-order").replaceChildren();$("order-status-form").reset();$("new-delivery").reset();prepareDates();$("commercial-write-status").textContent="";$("dashboard").hidden=true;$("inventory").replaceChildren();$("history").replaceChildren();$("metrics").replaceChildren();if($("operation").open)$("operation").close();active=null;}
+function clear(){completeRequest=null;$("complete-lines").replaceChildren();$("complete-items").hidden=false;profilePayments=[];profileDeliveries=[];$("customer-profile").hidden=true;$("customer-profile").replaceChildren();for(const id of Object.keys(searchRows)){searchRows[id]=[];searchRecords[id]=[];$("count-"+id).textContent="";}dailyRows=[];$("daily-metrics").replaceChildren();$("daily-list").replaceChildren();$("daily-note").textContent="";orderRecords=[];itemRecords=[];for(const [id,label,button,caption] of [["order-edit","Nova encomenda","order-save","Criar encomenda"],["item-edit","Novo artigo","item-save","Adicionar artigo"]]){$(id).replaceChildren(new Option(label,""));$(button).textContent=caption;}$("item-order").disabled=false;customerRecords=[];$("customer-edit").replaceChildren(new Option("Novo cliente",""));$("customer-save").textContent="Registar cliente";$("delivery-lines").textContent="Seleciona uma encomenda.";epoch++;authorizedUser=null;rows=[];$("operations").hidden=true;$("customers").replaceChildren();$("orders").replaceChildren();$("order-customer").replaceChildren();$("new-customer").reset();$("new-order").reset();$("new-item").reset();$("item-order").replaceChildren();$("order-items").replaceChildren();$("deliveries").replaceChildren();$("payments").replaceChildren();$("commercial-summary").replaceChildren();$("payment-order").replaceChildren();$("new-payment").reset();paymentDetails=null;paymentSequence++;$("payment-details")?.replaceChildren();$("status-order").replaceChildren();$("delivery-order").replaceChildren();$("order-status-form").reset();$("new-delivery").reset();prepareDates();$("commercial-write-status").textContent="";$("dashboard").hidden=true;$("inventory").replaceChildren();$("history").replaceChildren();$("metrics").replaceChildren();if($("operation").open)$("operation").close();active=null;}
 async function load(){
  clear();
  const token=epoch;
@@ -175,6 +175,7 @@ const searchRecords={customers:[],orders:[],"order-items":[]};
 function orderReference(value){const o=typeof value==="object"?value:searchRecords.orders.find(r=>String(r.id)===String(value));const id=o?.id??value;const year=/^\d{4}-\d{2}-\d{2}$/.test(o?.order_date||"")?o.order_date.slice(0,4):null;return year?"ENC-"+year+"-"+String(id).padStart(4,"0"):"ENC-"+String(id).padStart(4,"0");}
 
 let profilePayments=[],profileDeliveries=[];
+let paymentDetails=null,paymentSequence=0;
 function openCustomerProfile(c){
  const panel=$("customer-profile");panel.replaceChildren();panel.hidden=false;
  panel.append(el("h3",c.name),el("p",[c.phone,c.email,c.address,c.notes].filter(Boolean).join(" · ")||"Sem contactos ou morada registados."));
@@ -509,9 +510,38 @@ $("new-delivery").onsubmit=async e=>{
  }catch(err){if(token===epoch)status.textContent="Entrega não confirmada: "+err.message+" Verifica o histórico antes de repetir.";}
  finally{commercialBusy=false;buttons.forEach(b=>b.disabled=false);}
 };
+const paymentForm=$("new-payment");
+const paymentBox=el("div",null,"summary-card");paymentBox.id="payment-details";paymentBox.setAttribute("aria-live","polite");paymentForm.prepend(paymentBox);
+const amountInput=paymentForm.elements.namedItem("amount");
+function renderPaymentBalance(){
+ const preview=$("payment-balance-preview");if(!preview||!paymentDetails)return;
+ const cents=Math.round(Number(amountInput.value)*100);
+ preview.textContent=cents>paymentDetails.balance?"O valor excede o saldo em dívida.":"Saldo após pagamento: "+fmt((paymentDetails.balance-Math.max(0,cents||0))/100)+" €";
+}
+amountInput.addEventListener("input",renderPaymentBalance);
+$("payment-order").onchange=async()=>{
+ const id=$("payment-order").value,seq=++paymentSequence,token=epoch;
+ paymentDetails=null;amountInput.value="";amountInput.removeAttribute("max");paymentBox.textContent=id?"A consultar valores…":"Seleciona uma encomenda.";
+ if(!id)return;
+ try{
+ const [items,payments]=await Promise.all([db.from("cz_order_items").select("item_name,quantity,unit_price").eq("order_id",id).limit(1000),db.from("cz_payments").select("amount,payment_date,payment_method").eq("order_id",id).limit(1000)]);
+ if(seq!==paymentSequence||token!==epoch)return;
+ if(items.error||payments.error||items.data.length>=1000||payments.data.length>=1000)throw Error("Não foi possível confirmar os valores completos.");
+ const total=items.data.reduce((n,i)=>n+Math.round(Number(i.unit_price)*100)*Number(i.quantity),0);
+ const paid=payments.data.reduce((n,p)=>n+Math.round(Number(p.amount)*100),0);
+ const balance=Math.max(0,total-paid);
+ paymentDetails={id,balance};amountInput.max=(balance/100).toFixed(2);
+ paymentBox.replaceChildren(el("strong","Artigos da encomenda"),...items.data.map(i=>el("p",i.quantity+" × "+i.item_name+" · "+fmt(i.unit_price)+" € / un. · "+fmt(Math.round(Number(i.unit_price)*100)*Number(i.quantity)/100)+" €")));
+ paymentBox.append(el("p","Total: "+fmt(total/100)+" €"),el("p","Recebido: "+fmt(paid/100)+" €"),el("strong","Por receber: "+fmt(balance/100)+" €"));
+ for(const p of payments.data)paymentBox.append(el("p",datePT(p.payment_date)+" · "+fmt(p.amount)+" € · "+(p.payment_method||"")));
+ const settle=el("button","Liquidar total");settle.type="button";settle.disabled=balance<=0;settle.onclick=()=>{amountInput.value=(balance/100).toFixed(2);renderPaymentBalance();};paymentBox.append(settle);
+ const preview=el("p","");preview.id="payment-balance-preview";paymentBox.append(preview);renderPaymentBalance();
+ }catch(e){if(seq===paymentSequence&&token===epoch)paymentBox.textContent=e.message;}
+};
 $("new-payment").onsubmit=e=>{
  const f=new FormData(e.currentTarget),order_id=String(f.get("order")),amount=Number(f.get("amount")),payment_date=String(f.get("payment_date"));
  if(!/^\d+$/.test(order_id)||!Number.isFinite(amount)||amount<=0||!/^\d{4}-\d{2}-\d{2}$/.test(payment_date)){e.preventDefault();$("commercial-write-status").textContent="Verifica os dados do pagamento.";return;}
+ if(!paymentDetails||paymentDetails.id!==order_id||Math.round(amount*100)>paymentDetails.balance){e.preventDefault();$("commercial-write-status").textContent="Confirma o saldo da encomenda antes de registar o pagamento.";return;}
  saveCommercial(e,"cz_payments",{order_id,amount,payment_date,...Object.fromEntries(["payment_method","reference","notes"].map(k=>[k,String(f.get(k)||"").trim()||null]))});
 };
 
