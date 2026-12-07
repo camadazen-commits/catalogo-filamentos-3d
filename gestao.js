@@ -17,7 +17,17 @@ function demoClient(){
  const q={select(){return q},eq(k,v){filters.push(r=>same(r[k],v));return q},in(k,v){filters.push(r=>v.some(x=>same(x,r[k])));return q},not(k,op,v){filters.push(r=>!v.slice(1,-1).split(",").includes(r[k]));return q},order(k,o={}){sort=[k,o.ascending!==false];return q},limit(n){limit=n;return q},insert(p){mode="insert";payload=p;return q},update(p){mode="update";payload=p;return q},single(){single=true;return q},then(resolve,reject){
  return Promise.resolve().then(()=>{
  let rows=tables[table].filter(r=>filters.every(f=>f(r)));
- if(mode==="insert")rows=[insert(table,payload)];
+ if(mode==="insert"){
+ if(table==="cz_payments"){
+ const o=tables.cz_orders.find(r=>same(r.id,payload.order_id));
+ const total=tables.cz_order_items.filter(r=>same(r.order_id,payload.order_id)).reduce((n,r)=>n+Math.round(Number(r.unit_price)*100)*Number(r.quantity),0);
+ const paid=tables.cz_payments.filter(r=>same(r.order_id,payload.order_id)).reduce((n,r)=>n+Math.round(Number(r.amount)*100),0);
+ const amount=Number(payload.amount),tip=Number(payload.tip_amount??0),cents=Math.round(amount*100);
+ if(!o||o.status==="cancelled"||!Number.isFinite(amount)||!Number.isFinite(tip)||amount<=0||tip<0||Math.abs(amount*100-cents)>1e-6||Math.abs(tip*100-Math.round(tip*100))>1e-6||cents>total-paid||(tip>0&&cents!==total-paid))throw Error("Pagamento ou gorjeta incompatível com o saldo.");
+ payload={...payload,tip_amount:tip};
+ }
+ rows=[insert(table,payload)];
+ }
  if(mode==="update")for(const r of rows){
  if(table==="cz_order_items"){const o=tables.cz_orders.find(o=>same(o.id,r.order_id));const delivered=tables.cz_delivery_items.filter(d=>same(d.order_item_id,r.id)).reduce((n,d)=>n+d.quantity,0);if(!o||["delivered","cancelled"].includes(o.status)||Number(payload.quantity??r.quantity)<delivered)throw Error("Alteração incompatível com as entregas.");}
  if(table==="cz_orders"&&payload.status==="cancelled"&&tables.cz_deliveries.some(d=>same(d.order_id,r.id)))throw Error("Encomenda com entregas.");
@@ -31,12 +41,21 @@ function demoClient(){
  },
  async rpc(name,p){
  if(name==="cz_current_role")return {data:"operator"};
+ if(name==="cz_create_order_complete"){const existing=tables.cz_orders.find(o=>o.request_id===p.p_request_id);if(existing)return {data:existing.id};const o=insert("cz_orders",{customer_id:p.p_customer_id,due_date:p.p_due_date,notes:p.p_notes,request_id:p.p_request_id});for(const i of p.p_items)insert("cz_order_items",{...i,order_id:o.id});return {data:o.id,error:null};}
+ if(["cz_delete_commercial","cz_delete_commercial_record"].includes(name)){
+ const entity=p.p_entity,id=p.p_id,match=r=>same(r.id,id),remove=(table,fn)=>{tables[table]=tables[table].filter(r=>!fn(r));};
+ if(entity==="customer"||entity==="order"){const table=entity==="customer"?"cz_customers":"cz_orders";if(!tables[table].some(match))return {error:Error("Registo não encontrado.")};const orders=tables.cz_orders.filter(o=>entity==="customer"?same(o.customer_id,id):match(o));const hasOrder=r=>orders.some(o=>same(o.id,r.order_id));const deliveries=tables.cz_deliveries.filter(hasOrder);remove("cz_delivery_items",r=>deliveries.some(d=>same(d.id,r.delivery_id)));for(const t of ["cz_order_items","cz_deliveries","cz_payments"])remove(t,hasOrder);remove("cz_orders",r=>orders.some(o=>same(o.id,r.id)));if(entity==="customer")remove("cz_customers",match);}
+ else if(entity==="item"){const i=tables.cz_order_items.find(match);if(!i||tables.cz_delivery_items.some(d=>same(d.order_item_id,id))||tables.cz_orders.some(o=>same(o.id,i.order_id)&&o.status==="delivered"))return {error:Error("Artigo indisponível ou com entregas.")};remove("cz_order_items",match);}
+ else if(entity==="delivery"){const d=tables.cz_deliveries.find(match);if(!d)return {error:Error("Entrega não encontrada.")};remove("cz_delivery_items",r=>same(r.delivery_id,id));remove("cz_deliveries",match);const o=tables.cz_orders.find(o=>same(o.id,d.order_id));if(o?.status==="delivered"&&tables.cz_order_items.some(i=>same(i.order_id,o.id)&&i.quantity>tables.cz_delivery_items.filter(x=>same(x.order_item_id,i.id)).reduce((n,x)=>n+x.quantity,0)))o.status="ready";}
+ else if(entity==="payment"){if(!tables.cz_payments.some(match))return {error:Error("Pagamento não encontrado.")};remove("cz_payments",match);}else return {error:Error("Registo inválido.")};
+ return {data:null,error:null};
+ }
  if(name!=="cz_register_delivery")return {error:Error("Operação indisponível na demonstração.")};
  const o=tables.cz_orders.find(r=>same(r.id,p.p_order_id));
  const existing=tables.cz_deliveries.find(r=>r.request_id===p.p_request_id);if(existing)return {data:existing.id};
  const items=tables.cz_order_items.filter(r=>same(r.order_id,p.p_order_id));
  const delivered=id=>tables.cz_delivery_items.filter(r=>same(r.order_item_id,id)).reduce((n,r)=>n+r.quantity,0);
- if(!o||["delivered","cancelled"].includes(o.status)||!p.p_items.length||new Set(p.p_items.map(r=>String(r.order_item_id))).size!==p.p_items.length||p.p_items.some(r=>{const i=items.find(i=>same(i.id,r.order_item_id));return !i||!Number.isInteger(r.quantity)||r.quantity<=0||r.quantity+delivered(i.id)>i.quantity;}))return {error:{code:"P0001",message:"Entrega inválida ou quantidade superior à pendente."}};
+ if(!o||o.status!=="ready"||o.archived||!p.p_items.length||new Set(p.p_items.map(r=>String(r.order_item_id))).size!==p.p_items.length||p.p_items.some(r=>{const i=items.find(i=>same(i.id,r.order_item_id));return !i||!Number.isInteger(r.quantity)||r.quantity<=0||r.quantity+delivered(i.id)>i.quantity;}))return {error:{code:"P0001",message:"Entrega inválida ou quantidade superior à pendente."}};
  const d=insert("cz_deliveries",{order_id:o.id,request_id:p.p_request_id,...Object.fromEntries(["delivery_date","delivery_method","tracking_number","received_by","notes"].map(k=>[k,p["p_"+k]]))});
  for(const r of p.p_items)insert("cz_delivery_items",{delivery_id:d.id,order_item_id:r.order_item_id,quantity:r.quantity});
  if(items.every(i=>delivered(i.id)>=i.quantity))o.status="delivered";
@@ -52,7 +71,48 @@ const states={archived:"Arquivado",unverified:"Por confirmar",out_of_stock:"Sem 
 const types={initial_adjustment:"Acerto inicial",purchase:"Compra",manual_adjustment:"Ajuste manual",production:"Produção",waste:"Desperdício"};
 let rows=[],active=null,busy=false,epoch=0,authorizedUser=null;
 let customerRecords=[],orderRecords=[],itemRecords=[];
-function clear(){for(const id of Object.keys(searchRows)){searchRows[id]=[];$("count-"+id).textContent="";}dailyRows=[];$("daily-metrics").replaceChildren();$("daily-list").replaceChildren();$("daily-note").textContent="";orderRecords=[];itemRecords=[];for(const [id,label,button,caption] of [["order-edit","Nova encomenda","order-save","Criar encomenda"],["item-edit","Novo artigo","item-save","Adicionar artigo"]]){$(id).replaceChildren(new Option(label,""));$(button).textContent=caption;}$("item-order").disabled=false;customerRecords=[];$("customer-edit").replaceChildren(new Option("Novo cliente",""));$("customer-save").textContent="Registar cliente";$("delivery-lines").textContent="Seleciona uma encomenda.";epoch++;authorizedUser=null;rows=[];$("operations").hidden=true;$("customers").replaceChildren();$("orders").replaceChildren();$("order-customer").replaceChildren();$("new-customer").reset();$("new-order").reset();$("new-item").reset();$("item-order").replaceChildren();$("order-items").replaceChildren();$("deliveries").replaceChildren();$("payments").replaceChildren();$("commercial-summary").replaceChildren();$("payment-order").replaceChildren();$("new-payment").reset();$("status-order").replaceChildren();$("delivery-order").replaceChildren();$("order-status-form").reset();$("new-delivery").reset();$("commercial-write-status").textContent="";$("dashboard").hidden=true;$("inventory").replaceChildren();$("history").replaceChildren();$("metrics").replaceChildren();if($("operation").open)$("operation").close();active=null;}
+function localDateKey(){const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");}
+function prepareDates(){
+ const today=localDateKey();
+ for(const x of document.querySelectorAll('#operations input[type="date"]')){
+  x.min="2000-01-01";x.max="2100-12-31";x.lang="pt-PT";
+  if(x.name!=="due_date"){x.defaultValue=today;if(!x.value)x.value=today;}
+  if(x.dataset.calendar){x.dispatchEvent(new Event("input"));continue;}
+  x.dataset.calendar="1";
+  const wrap=el("div",null,"cz-calendar-wrap"),field=document.createElement("input"),trigger=el("button","Calendário"),panel=el("div",null,"cz-calendar-panel");
+  field.type="text";field.placeholder="DD/MM/AAAA";field.inputMode="numeric";field.autocomplete="off";field.setAttribute("aria-label","Data DD/MM/AAAA");
+  trigger.type="button";trigger.setAttribute("aria-expanded","false");panel.hidden=true;
+  x.after(wrap);wrap.append(field,trigger,panel);x.classList.add("cz-date-native");x.tabIndex=-1;
+  let year,month;
+  const sync=()=>{field.value=x.value?datePT(x.value):"";field.setCustomValidity("");};
+  const close=()=>{panel.hidden=true;trigger.setAttribute("aria-expanded","false");};
+  const choose=v=>{x.value=v;sync();x.dispatchEvent(new Event("input",{bubbles:true}));x.dispatchEvent(new Event("change",{bubbles:true}));close();trigger.focus();};
+  const parse=()=>{const v=field.value.trim(),m=/^(\d{2})\/(\d{2})\/(\d{4})$/.exec(v);const iso=m?m[3]+"-"+m[2]+"-"+m[1]:"";const d=iso?new Date(iso+"T12:00:00"):null;const valid=!!d&&!isNaN(d)&&d.getFullYear()===Number(m[3])&&d.getMonth()+1===Number(m[2])&&d.getDate()===Number(m[1])&&iso>=x.min&&iso<=x.max;
+   x.value=valid?iso:"";field.setCustomValidity(valid||(!v&&!x.required)?"":"Introduz uma data válida no formato DD/MM/AAAA.");};
+  field.required=x.required;field.addEventListener("input",parse);field.addEventListener("change",()=>{parse();if(!field.validationMessage)x.dispatchEvent(new Event("change",{bubbles:true}));});
+  x.addEventListener("input",sync);x.addEventListener("change",sync);x.form?.addEventListener("reset",()=>queueMicrotask(()=>{sync();close();}));
+  x.addEventListener("invalid",()=>{field.focus();});
+  function draw(){
+   panel.replaceChildren();const nav=el("div",null,"cz-calendar-nav"),prev=el("button","‹"),next=el("button","›"),ms=document.createElement("select"),ys=document.createElement("select");
+   ms.setAttribute("aria-label","Mês");ys.setAttribute("aria-label","Ano");
+   for(let i=0;i<12;i++)ms.add(new Option(new Date(2026,i,1).toLocaleDateString("pt-PT",{month:"long"}),String(i)));
+   for(let i=2000;i<=2100;i++)ys.add(new Option(String(i),String(i)));
+   ms.value=String(month);ys.value=String(year);ms.onchange=()=>{month=Number(ms.value);draw();};ys.onchange=()=>{year=Number(ys.value);draw();};
+   const move=n=>{const d=new Date(year,month+n,1);year=d.getFullYear();month=d.getMonth();draw();};
+   prev.type=next.type="button";prev.disabled=year===2000&&month===0;next.disabled=year===2100&&month===11;prev.onclick=()=>move(-1);next.onclick=()=>move(1);nav.append(prev,ms,ys,next);panel.append(nav);
+   const grid=el("div",null,"cz-calendar-grid");for(const day of ["Seg","Ter","Qua","Qui","Sex","Sáb","Dom"])grid.append(el("span",day));
+   const offset=(new Date(year,month,1).getDay()+6)%7;for(let i=0;i<offset;i++)grid.append(el("span",""));
+   for(let i=1;i<=new Date(year,month+1,0).getDate();i++){const iso=[year,String(month+1).padStart(2,"0"),String(i).padStart(2,"0")].join("-"),b=el("button",String(i));b.type="button";b.setAttribute("aria-label",datePT(iso));b.setAttribute("aria-pressed",String(x.value===iso));b.onclick=()=>choose(iso);grid.append(b);}
+   panel.append(grid);const now=el("button","Hoje");now.type="button";now.onclick=()=>choose(localDateKey());panel.append(now);
+   if(!x.required){const clear=el("button","Limpar");clear.type="button";clear.onclick=()=>choose("");panel.append(clear);}
+  }
+  trigger.onclick=()=>{if(!panel.hidden){close();return;}const d=new Date((x.value||localDateKey())+"T12:00:00");year=d.getFullYear();month=d.getMonth();draw();panel.hidden=false;trigger.setAttribute("aria-expanded","true");};
+  document.addEventListener("click",e=>{if(!wrap.contains(e.target))close();});wrap.addEventListener("keydown",e=>{if(e.key==="Escape"){close();trigger.focus();}});
+  sync();
+ }
+}
+
+function clear(){completeRequest=null;$("complete-lines").replaceChildren();$("complete-items").hidden=false;profilePayments=[];profileDeliveries=[];$("customer-profile").hidden=true;$("customer-profile").replaceChildren();for(const id of Object.keys(searchRows)){searchRows[id]=[];searchRecords[id]=[];$("count-"+id).textContent="";}dailyRows=[];$("daily-metrics").replaceChildren();$("daily-list").replaceChildren();$("daily-note").textContent="";orderRecords=[];itemRecords=[];for(const [id,label,button,caption] of [["order-edit","Nova encomenda","order-save","Criar encomenda"],["item-edit","Novo artigo","item-save","Adicionar artigo"]]){$(id).replaceChildren(new Option(label,""));$(button).textContent=caption;}$("item-order").disabled=false;customerRecords=[];$("customer-edit").replaceChildren(new Option("Novo cliente",""));$("customer-save").textContent="Registar cliente";$("delivery-lines").textContent="Seleciona uma encomenda.";epoch++;authorizedUser=null;rows=[];$("operations").hidden=true;$("customers").replaceChildren();$("orders").replaceChildren();$("order-customer").replaceChildren();$("new-customer").reset();$("new-order").reset();$("new-item").reset();$("item-order").replaceChildren();$("order-items").replaceChildren();$("deliveries").replaceChildren();$("payments").replaceChildren();$("commercial-summary").replaceChildren();$("payment-order").replaceChildren();$("new-payment").reset();paymentDetails=null;paymentSequence++;$("payment-details")?.replaceChildren();$("status-order").replaceChildren();$("delivery-order").replaceChildren();$("order-status-form").reset();$("new-delivery").reset();prepareDates();$("commercial-write-status").textContent="";$("dashboard").hidden=true;$("inventory").replaceChildren();$("history").replaceChildren();$("metrics").replaceChildren();if($("operation").open)$("operation").close();active=null;}
 async function load(){
  clear();
  const token=epoch;
@@ -113,7 +173,7 @@ $("operation-form").addEventListener("submit",async e=>{
 });
 $("operation").addEventListener("cancel",e=>{if(busy)e.preventDefault();});
 $("cancel").onclick=()=>{if(!busy){$("operation").close();active=null;load();}};
-$("search").oninput=render;$("refresh").onclick=load;$("retry").onclick=load;
+$("search").oninput=render;$("refresh").onclick=()=>{if(!commercialBusy){persistDraft();load();}};$("retry").onclick=load;
 $("logout").onclick=async()=>{clear();await db.auth.signOut();location.href="index.html#admin";};
 db.auth.onAuthStateChange((event,session)=>{if(!session){clear();$("logout").hidden=true;$("status").textContent="Inicia sessão na área privada do CamadaZen.";}else if(event==="SIGNED_IN"&&session.user.id!==authorizedUser){clear();setTimeout(load,0);}});
 
@@ -121,65 +181,184 @@ const datePT=v=>/^\d{4}-\d{2}-\d{2}$/.test(v||"")?v.split("-").reverse().join("/
 let dailyRows=[];
 function renderDailyList(){
  const filter=$("daily-filter").value;
- const list=dailyRows.filter(o=>filter==="all"||(filter==="urgent"&&o.urgent)||(filter==="ready"&&o.status==="ready")||(filter==="partial"&&o.partial));
- $("daily-list").replaceChildren(...list.map(o=>el("p","#"+o.id+" · "+o.customer+" · "+o.statusLabel+" · "+(o.due_date?"Prazo: "+datePT(o.due_date):"Sem prazo")+(o.overdue?" · Prazo ultrapassado":o.urgent?" · Prazo próximo":"")+(o.partial?" · Entrega parcial":""),"movement")));
+ const list=dailyRows.filter(o=>filter==="all"?!["delivered","cancelled"].includes(o.status)&&!o.archived:filter==="pending"?["pending","confirmed"].includes(o.status)&&!o.archived:filter==="production"?o.status==="in_production"&&!o.archived:filter==="ready"?o.status==="ready"&&!o.archived:filter==="urgent"?o.urgent&&!o.overdue:filter==="overdue"?o.overdue:filter==="partial"?o.partial:filter==="outstanding"?o.balance>0:false);
+ $("daily-list").replaceChildren(...list.map(o=>{const row=el("div",null,"movement record-row");row.append(el("span",orderReference(o)+" · "+o.customer+" · "+o.articleLabel+" · "+(o.due_date?"Prazo: "+datePT(o.due_date):"Sem prazo")+(filter==="outstanding"?" · Por receber: "+fmt(o.balance/100)+" €":"")));row.append(el("span",o.statusLabel,"order-state state-"+o.status));if(!o.archived&&!["delivered","cancelled"].includes(o.status)){const b=el("button","Atualizar estado");b.type="button";b.onclick=()=>{$("module-orders").open=true;$("status-order").value=String(o.id);$("status-order").onchange();revealEntry($("order-status-form"));};row.append(b);}return row;}));
  if(!list.length)$("daily-list").textContent="Nenhuma encomenda nesta seleção.";
 }
 $("daily-filter").onchange=renderDailyList;
+$("status-order").onchange=()=>{const o=orderRecords.find(o=>String(o.id)===$("status-order").value);const f=$("order-status-form");if(o)f.elements.namedItem("status").value=o.status; $("status-order-preview").textContent=o?$("status-order").selectedOptions[0].textContent:"";};
 function renderDaily(orders,items,payments,deliveries,names){
  const complete=orders.length<100,financial=complete&&items.length<100&&payments.length<100,partialKnown=deliveries.length<100;
  const today=new Date(),dateKey=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");
  const start=dateKey(today);today.setDate(today.getDate()+7);const end=dateKey(today);
  const labels={pending:"Pendente",confirmed:"Confirmada",in_production:"Em produção",ready:"Pronta"};
- dailyRows=orders.filter(o=>!o.archived&&!["delivered","cancelled"].includes(o.status)).map(o=>({...o,customer:names.get(String(o.customer_id))||"Cliente #"+o.customer_id,statusLabel:labels[o.status]||o.status,urgent:!!o.due_date&&o.due_date<=end,overdue:!!o.due_date&&o.due_date<start,partial:partialKnown&&deliveries.some(d=>String(d.order_id)===String(o.id))})).sort((a,b)=>(a.due_date||"9999").localeCompare(b.due_date||"9999"));
+ dailyRows=orders.filter(o=>!o.archived&&!["delivered","cancelled"].includes(o.status)).map(o=>({...o,customer:names.get(String(o.customer_id))||"Cliente "+o.customer_id,statusLabel:labels[o.status]||o.status,urgent:!!o.due_date&&o.due_date<=end,overdue:!!o.due_date&&o.due_date<start,partial:partialKnown&&deliveries.some(d=>String(d.order_id)===String(o.id))})).sort((a,b)=>(a.due_date||"9999").localeCompare(b.due_date||"9999"));
+ const openRows=dailyRows;
+ const articleLabel=o=>items.filter(i=>String(i.order_id)===String(o.id)).map(i=>i.quantity+" × "+i.item_name).join("; ")||"Sem artigos na lista";
+ for(const o of openRows)o.articleLabel=articleLabel(o);
  const outstanding=financial?orders.filter(o=>o.status!=="cancelled").reduce((sum,o)=>{const total=items.filter(i=>String(i.order_id)===String(o.id)).reduce((n,i)=>n+Math.round(Number(i.unit_price)*100)*Number(i.quantity),0);const paid=payments.filter(p=>String(p.order_id)===String(o.id)).reduce((n,p)=>n+Math.round(Number(p.amount)*100),0);return sum+Math.max(0,total-paid);},0):null;
  const count=fn=>complete?String(dailyRows.filter(fn).length):"—";
  const metrics=[["Pendentes / confirmadas",count(o=>["pending","confirmed"].includes(o.status))],["Em produção",count(o=>o.status==="in_production")],["Prontas para entrega",count(o=>o.status==="ready")],["Prazos próximos (7 dias)",count(o=>o.urgent&&!o.overdue)],["Prazos ultrapassados",count(o=>o.overdue)],["Com entregas registadas",partialKnown?count(o=>o.partial):"—"],["Por receber",outstanding===null?"—":fmt(outstanding/100)+" €"]];
- $("daily-metrics").replaceChildren(...metrics.map(([label,value])=>{const card=el("div",null,"daily-card");card.append(el("span",label),el("strong",value));return card;}));
+ $("daily-metrics").replaceChildren(...metrics.map(([label,value])=>{const card=el("button",null,"daily-card");card.type="button";const key=["pending","production","ready","urgent","overdue","partial","outstanding"][metrics.findIndex(m=>m[0]===label)];card.disabled=value==="—";card.onclick=()=>{$("daily-filter").value=key;renderDailyList();$("daily-list").scrollIntoView({block:"start"});};const colors={"Pendentes / confirmadas":"amber","Em produção":"blue","Prontas para entrega":"green","Prazos ultrapassados":"red"};if(Number(value)>0&&colors[label])card.classList.add("daily-"+colors[label]);card.append(el("span",label),el("strong",value));return card;}));
+ if(financial){for(const o of orders.filter(o=>o.status!=="cancelled")){const balance=Math.max(0,items.filter(i=>String(i.order_id)===String(o.id)).reduce((n,i)=>n+Math.round(Number(i.unit_price)*100)*Number(i.quantity),0)-payments.filter(p=>String(p.order_id)===String(o.id)).reduce((n,p)=>n+Math.round(Number(p.amount)*100),0));const row=dailyRows.find(r=>String(r.id)===String(o.id));if(row)row.balance=balance;else if(balance>0)dailyRows.push({...o,customer:names.get(String(o.customer_id))||"Cliente "+o.customer_id,statusLabel:o.status==="delivered"?"Entregue":labels[o.status]||o.status,articleLabel:articleLabel(o),balance});}}
  $("daily-note").textContent=(!complete||!financial||!partialKnown)?"Listas limitadas a 100 registos: indicadores incompletos ocultados; a lista abaixo pode ser parcial.":"Prazos calculados pela data local do dispositivo. Valores por receber incluem encomendas entregues e não canceladas.";
  renderDailyList();
 }
 const searchRows={customers:[],orders:[],"order-items":[]};
 const normalizeSearch=s=>String(s??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
-function renderSearch(id){
+const searchRecords={customers:[],orders:[],"order-items":[]};
+function orderReference(value){const o=typeof value==="object"?value:searchRecords.orders.find(r=>String(r.id)===String(value));const id=o?.id??value;const year=/^\d{4}-\d{2}-\d{2}$/.test(o?.order_date||"")?o.order_date.slice(0,4):null;return year?"ENC-"+year+"-"+String(id).padStart(4,"0"):"ENC-"+String(id).padStart(4,"0");}
+
+let profilePayments=[],profileDeliveries=[];
+const tipCents=p=>Math.round(Number(p.tip_amount||0)*100);
+const paymentLabel=p=>fmt(p.amount)+" €"+(tipCents(p)>0?" · Gorjeta: "+fmt(tipCents(p)/100)+" € · Total recebido: "+fmt((Math.round(Number(p.amount)*100)+tipCents(p))/100)+" €":"");
+let paymentDetails=null,paymentSequence=0;
+function openCustomerProfile(c){
+ const panel=$("customer-profile");panel.replaceChildren();panel.hidden=false;
+ panel.append(el("h3",c.name),el("p",[c.phone,c.email,c.address,c.notes].filter(Boolean).join(" · ")||"Sem contactos ou morada registados."));
+ const actions=el("div",null,"record-row");
+ const button=(parent,label,fn)=>{const b=el("button",label);b.type="button";b.onclick=fn;parent.append(b);};
+ button(actions,"Editar ficha",()=>{$("customer-edit").value=String(c.id);$("customer-edit").onchange();$("new-customer").scrollIntoView({block:"start"});});
+ button(actions,"Nova encomenda",()=>{$("module-orders").open=true;$("order-edit").value="";$("order-edit").onchange();$("order-customer").value=String(c.id);revealEntry($("new-order"));});
+ button(actions,"Fechar ficha",()=>{panel.hidden=true;panel.replaceChildren();});panel.append(actions);
+ const orders=searchRecords.orders.filter(o=>String(o.customer_id)===String(c.id));
+ const ids=new Set(orders.map(o=>String(o.id)));
+ const items=searchRecords["order-items"].filter(i=>ids.has(String(i.order_id)));
+ const payments=profilePayments.filter(p=>ids.has(String(p.order_id)));
+ const deliveries=profileDeliveries.filter(d=>ids.has(String(d.order_id)));
+ const incomplete=[searchRecords.orders,searchRecords["order-items"],profilePayments,profileDeliveries].some(a=>a.length>=100);
+ if(incomplete)panel.append(el("p","Histórico possivelmente incompleto: limite de 100 registos por lista."));
+ else{const total=items.filter(i=>orders.some(o=>String(o.id)===String(i.order_id)&&o.status!=="cancelled")).reduce((n,i)=>n+Math.round(Number(i.unit_price)*100)*Number(i.quantity),0);const paid=payments.filter(p=>orders.some(o=>String(o.id)===String(p.order_id)&&o.status!=="cancelled")).reduce((n,p)=>n+Math.round(Number(p.amount)*100),0);panel.append(el("p","Total não cancelado: "+fmt(total/100)+" € · Pagamento: "+fmt(paid/100)+" € · Gorjetas: "+fmt(payments.reduce((n,p)=>n+tipCents(p),0)/100)+" € · Saldo: "+fmt((total-paid)/100)+" €"));}
+ panel.append(el("h4","Encomendas e artigos"));
+ const labels={pending:"Pendente",confirmed:"Confirmada",in_production:"Em produção",ready:"Pronta para entrega",delivered:"Entregue",cancelled:"Cancelada"};
+ for(const o of orders){const row=el("div",null,"summary-card");row.append(el("strong",orderReference(o)+" · "+(labels[o.status]||o.status)),el("p",o.due_date?"Prazo: "+datePT(o.due_date):"Sem prazo"));
+ for(const i of items.filter(i=>String(i.order_id)===String(o.id)))row.append(el("p",i.item_name+" · "+i.quantity+" × "+fmt(i.unit_price)+" €"));
+ if(orderRecords.some(x=>String(x.id)===String(o.id)))button(row,"Editar encomenda",()=>{$("module-orders").open=true;$("order-edit").value=String(o.id);$("order-edit").onchange();revealEntry($("new-order"));});panel.append(row);}
+ if(!orders.length)panel.append(el("p","Sem encomendas carregadas."));
+ panel.append(el("h4","Entregas"));for(const d of deliveries)panel.append(el("p",[orderReference(d.order_id),datePT(d.delivery_date),d.delivery_method,d.tracking_number].filter(Boolean).join(" · "),"movement"));if(!deliveries.length)panel.append(el("p","Sem entregas carregadas."));
+ panel.append(el("h4","Pagamentos"));for(const p of payments)panel.append(el("p",[orderReference(p.order_id),datePT(p.payment_date),paymentLabel(p),p.payment_method].filter(Boolean).join(" · "),"movement"));if(!payments.length)panel.append(el("p","Sem pagamentos carregados."));
+ panel.scrollIntoView({block:"start"});
+}
+
+function deleteButton(entity,id,label){
+ const b=el("button","Eliminar","danger-action");b.type="button";b.onclick=()=>deleteCommercial(entity,id,label);return b;
+}
+async function deleteCommercial(entity,id,label){
+ if(commercialBusy||!authorizedUser||$("operations").hidden)return;
+ if(readOnly){alert("Modo de teste local: nenhuma alteração enviada.");return;}
+ const cascade=entity==="customer"?" Serão também eliminadas as encomendas e os respetivos artigos, entregas e pagamentos.":entity==="order"?" Serão também eliminados os artigos, entregas e pagamentos associados.":"";
+ if(!confirm("Eliminar definitivamente: "+label+"?"+cascade+" Esta operação é irreversível."))return;
+ const token=epoch,user=authorizedUser;commercialBusy=true;
+ const buttons=[...document.querySelectorAll("#operations button")];buttons.forEach(b=>b.disabled=true);
+ try{const session=await db.auth.getSession();if(session.error||session.data.session?.user.id!==user||token!==epoch)throw Error("Sessão alterada.");
+ const result=await db.rpc(["customer","order"].includes(entity)?"cz_delete_commercial":"cz_delete_commercial_record",{p_entity:entity,p_id:id});if(result.error)throw result.error;
+ if(token!==epoch)return;await load();if(authorizedUser===user)alert(demo?"Registo fictício eliminado.":"Registo eliminado.");
+ }catch(e){if(token===epoch)alert("Não foi possível confirmar a eliminação: "+e.message+". Verifica a lista antes de repetir.");}finally{commercialBusy=false;buttons.forEach(b=>b.disabled=false);}
+}
+function orderBadges(o){
+ const box=el("div",null,"cz-order-badges");
+ if(!o)return box;
+ const labels={pending:"Pendente",confirmed:"Confirmada",in_production:"Em produção",ready:"Pronta",delivered:"Entregue",cancelled:"Cancelada"};
+ box.append(el("span",labels[o.status]||o.status,"cz-status state-"+o.status));
+ if(searchRecords["order-items"].length>=100||profilePayments.length>=100){box.append(el("span","Saldo por confirmar","cz-status state-unknown"));return box;}
+ const items=searchRecords["order-items"].filter(i=>String(i.order_id)===String(o.id));
+ const total=items.reduce((n,i)=>n+Math.round(Number(i.unit_price)*100)*Number(i.quantity),0);
+ const paid=profilePayments.filter(p=>String(p.order_id)===String(o.id)).reduce((n,p)=>n+Math.round(Number(p.amount)*100),0);
+ if(o.status==="cancelled"&&!paid)return box;
+ const state=!items.length?"unknown":paid>=total?"paid":paid>0?"partial":"unpaid";
+ box.append(el("span",({unknown:"Sem artigos",paid:"Paga",partial:"Parcialmente paga",unpaid:"Por pagar"})[state],"cz-status state-"+state));
+ if(state==="partial"||state==="unpaid")box.append(el("small","Por receber: "+fmt((total-paid)/100)+" €"));
+ return box;
+}
+function renderSearch(id,customerFilter=null){
  const terms=normalizeSearch($("search-"+id).value).trim().split(/\s+/).filter(Boolean);
- const all=searchRows[id], matches=all.filter(r=>terms.every(term=>normalizeSearch(r).includes(term)));
- $(id).replaceChildren(...matches.map(r=>el("p",r,"movement")));
+ const all=searchRows[id], matches=all.map((r,index)=>({r,index})).filter(({r,index})=>terms.every(term=>normalizeSearch(r).includes(term))&&(!customerFilter||String(searchRecords[id][index]?.customer_id)===customerFilter));
+ $(id).replaceChildren(...matches.map(({r,index})=>{
+ const record=searchRecords[id][index],row=el("div",null,"movement record-row");row.append(el("span",r));
+ if(!record)return row;
+ const action=(label,fn)=>{const b=el("button",label);b.type="button";b.onclick=fn;row.append(b);};
+ const edit=(select,module,form)=>{if(![...$(select).options].some(o=>o.value===String(record.id)))return;action("Editar",()=>{ $(module).open=true;$(select).value=String(record.id);$(select).onchange();revealEntry($(form));});};
+ if(id==="customers"){action("Abrir ficha",()=>openCustomerProfile(record));edit("customer-edit","module-customers","new-customer");action("Nova encomenda",()=>{$("module-orders").open=true;$("order-edit").value="";$("order-edit").onchange();$("order-customer").value=String(record.id);revealEntry($("new-order"));});action("Ver encomendas",()=>{$("search-orders").value="";renderSearch("orders",String(record.id));$("orders").scrollIntoView({block:"start"});});}
+ if(id==="orders"){row.append(orderBadges(record));edit("order-edit","module-orders","new-order");}
+ if(id==="order-items")edit("item-edit","module-orders","new-item");
+ row.append(deleteButton({customers:"customer",orders:"order","order-items":"item"}[id],record.id,r));
+ return row;
+ }));
  $("count-"+id).textContent=matches.length+" de "+all.length+" registos carregados";
  if(!matches.length)$(id).textContent=all.length?"Nenhum resultado encontrado.":"Ainda não existem registos.";
 }
 for(const id of Object.keys(searchRows))$("search-"+id).oninput=()=>renderSearch(id);
+let catalogItems=[],catalogColors=[];
+function selectValues(id,values,selected=""){
+ const select=$(id);select.replaceChildren(new Option(id==="catalog-material"?"Selecionar material":"Selecionar cor",""),...Array.from(new Set([...values,selected].filter(Boolean))).sort((a,b)=>a.localeCompare(b,"pt")).map(v=>new Option(v,v)));select.value=selected;
+}
+function updateMaterials(selected=""){const color=$("catalog-color").value;selectValues("catalog-material",catalogColors.filter(c=>!color||c.color_name===color).map(c=>c.material),selected);}
+$("catalog-color").onchange=()=>updateMaterials();
+$("catalog-item").onchange=()=>{const item=catalogItems.find(i=>String(i.id)===$("catalog-item").value);if(!item)return;const form=$("new-item");form.elements.namedItem("item_name").value=item.name;form.elements.namedItem("unit_price").value=item.price??"";selectValues("catalog-color",catalogColors.map(c=>c.color_name),item.default_color||"");updateMaterials(item.default_material||"");$("catalog-note").textContent=item.price==null?"Preço sob consulta: indica o valor acordado.":"Preço de referência preenchido; podes ajustá-lo.";};
+async function loadCatalogOptions(token){
+ let prints,filaments;
+ if(demo){
+  prints={data:[{id:10,name:"Artigo de teste",price:12.5,default_color:"Branco",default_material:"PLA"}]};
+  filaments={data:[{color_name:"Branco",material:"PLA"},{color_name:"Branco",material:"PETG"},{color_name:"Preto",material:"PLA"}]};
+ }else{
+  [prints,filaments]=await Promise.all([db.from("catalog_prints").select("id,name,price,default_color,default_material").order("name"),db.from("catalog_filaments").select("material,color_name").order("color_name")]);
+ }
+ if(token!==epoch)return;
+ catalogItems=prints.data||[];catalogColors=filaments.data||[];
+ $("catalog-item").replaceChildren(new Option("Artigo personalizado",""),...catalogItems.map(i=>new Option(i.name+(i.price==null?" · Sob consulta":" · "+fmt(i.price)+" €"),String(i.id))));
+ selectValues("catalog-color",catalogColors.map(c=>c.color_name));updateMaterials();resetComplete();$("order-save").textContent="Guardar encomenda completa";
+ $("catalog-note").textContent=prints.error||filaments.error?"Não foi possível carregar todo o catálogo. Tenta atualizar operações.":"Seleciona um artigo ou escreve uma descrição personalizada.";
+}
 async function loadCommercial(token){
+ await loadCatalogOptions(token);if(token!==epoch)return;
  const [customers,orders,items,deliveries,payments]=await Promise.all([
  db.from("cz_customers").select("id,name,phone,email,address,notes,street,door_number,floor_unit,postal_code,city,country").order("name").limit(100),
  db.from("cz_orders").select("id,customer_id,status,order_date,due_date,notes,archived").order("id",{ascending:false}).limit(100),
  db.from("cz_order_items").select("id,order_id,item_name,quantity,unit_price,material_name,color_name,customization").order("id",{ascending:false}).limit(100),
  db.from("cz_deliveries").select("id,order_id,delivery_date,delivery_method,tracking_number,received_by,notes").order("id",{ascending:false}).limit(100),
- db.from("cz_payments").select("id,order_id,amount,payment_date,payment_method,reference,notes").order("id",{ascending:false}).limit(100)
+ db.from("cz_payments").select("id,order_id,amount,tip_amount,payment_date,payment_method,reference,notes").order("id",{ascending:false}).limit(100)
  ]);
  if(token!==epoch)return;
  if(customers.error||orders.error||items.error||deliveries.error||payments.error)throw (customers.error||orders.error||items.error||deliveries.error||payments.error);
+ profilePayments=payments.data;profileDeliveries=deliveries.data;searchRecords["order-items"]=items.data;
+ searchRecords.orders=orders.data;
  customerRecords=customers.data;
  $("customer-edit").replaceChildren(new Option("Novo cliente",""),...customerRecords.map(c=>new Option(c.name,String(c.id))));
  const names=new Map(customers.data.map(c=>[String(c.id),c.name]));
  orderRecords=orders.data.filter(o=>!o.archived&&!["delivered","cancelled"].includes(o.status));
  itemRecords=items.data.filter(i=>orderRecords.some(o=>String(o.id)===String(i.order_id)));
- $("order-edit").replaceChildren(new Option("Nova encomenda",""),...orderRecords.map(o=>new Option("#"+o.id+" · "+(names.get(String(o.customer_id))||"Cliente #"+o.customer_id),String(o.id))));
- $("item-edit").replaceChildren(new Option("Novo artigo",""),...itemRecords.map(i=>new Option("#"+i.order_id+" · "+i.item_name,String(i.id))));
+ $("order-edit").replaceChildren(new Option("Nova encomenda",""),...orderRecords.map(o=>new Option(orderReference(o)+" · "+(names.get(String(o.customer_id))||"Cliente "+o.customer_id),String(o.id))));
+ $("item-edit").replaceChildren(new Option("Novo artigo",""),...itemRecords.map(i=>new Option(orderReference(i.order_id)+" · "+i.item_name,String(i.id))));
  $("order-customer").replaceChildren(new Option("Selecionar cliente",""),...customers.data.map(c=>new Option(c.name,String(c.id))));
+ restoreDraft();
+ searchRecords["customers"]=customers.data;
  searchRows["customers"]=customers.data.map(c=>[c.name,c.phone,c.email,c.address,c.notes].filter(Boolean).join(" · "));
  renderSearch("customers");
- searchRows["orders"]=orders.data.map(o=>"#"+o.id+" · "+(names.get(String(o.customer_id))||"Cliente #"+o.customer_id)+" · "+({pending:"Pendente",confirmed:"Confirmada",in_production:"Em produção",ready:"Pronta",delivered:"Entregue",cancelled:"Cancelada"}[o.status]||o.status)+" · "+datePT(o.order_date)+(o.due_date?" · Prazo: "+datePT(o.due_date):"")+(o.notes?" · "+o.notes:""));
+ searchRecords["orders"]=orders.data;
+ searchRows["orders"]=orders.data.map(o=>orderReference(o)+" · "+(names.get(String(o.customer_id))||"Cliente "+o.customer_id)+" · "+({pending:"Pendente",confirmed:"Confirmada",in_production:"Em produção",ready:"Pronta",delivered:"Entregue",cancelled:"Cancelada"}[o.status]||o.status)+" · "+datePT(o.order_date)+(o.due_date?" · Prazo: "+datePT(o.due_date):"")+(o.notes?" · "+o.notes:""));
  renderSearch("orders");
- $("item-order").replaceChildren(new Option("Selecionar encomenda",""),...orderRecords.map(o=>new Option("#"+o.id+" · "+(names.get(String(o.customer_id))||"Cliente #"+o.customer_id),String(o.id))));
- searchRows["order-items"]=items.data.map(i=>"#"+i.order_id+" · "+i.item_name+" · "+i.quantity+" × "+fmt(i.unit_price)+" € · "+[i.material_name,i.color_name,i.customization].filter(Boolean).join(" · "));
+ $("item-order").replaceChildren(new Option("Selecionar encomenda",""),...orderRecords.map(o=>new Option(orderReference(o)+" · "+(names.get(String(o.customer_id))||"Cliente "+o.customer_id),String(o.id))));
+ searchRecords["order-items"]=items.data;
+ searchRows["order-items"]=items.data.map(i=>orderReference(i.order_id)+" · "+i.item_name+" · "+i.quantity+" × "+fmt(i.unit_price)+" € · "+[i.material_name,i.color_name,i.customization].filter(Boolean).join(" · "));
  renderSearch("order-items");
  if(!items.data.length)$("order-items").textContent="Ainda não existem artigos.";
- for(const id of ["status-order","delivery-order"]) $(id).replaceChildren(new Option("Selecionar encomenda",""),...orderRecords.map(o=>new Option("#"+o.id+" · "+(names.get(String(o.customer_id))||"Cliente #"+o.customer_id),String(o.id))));
- $("deliveries").replaceChildren(...deliveries.data.map(d=>el("p",["#"+d.order_id,datePT(d.delivery_date),d.delivery_method,d.tracking_number,d.received_by,d.notes].filter(Boolean).join(" · "),"movement")));
+ for(const id of ["status-order","delivery-order"]) $(id).replaceChildren(new Option("Selecionar encomenda",""),...orderRecords.filter(o=>id!=="delivery-order"||o.status==="ready").map(o=>new Option(orderReference(o)+" · "+(names.get(String(o.customer_id))||"Cliente "+o.customer_id)+" · "+items.data.filter(i=>String(i.order_id)===String(o.id)).map(i=>i.quantity+" × "+i.item_name).join("; ")+" · "+({pending:"Pendente",confirmed:"Confirmada",in_production:"Em produção",ready:"Pronta"}[o.status]||o.status),String(o.id))));
+ $("deliveries").replaceChildren(...deliveries.data.map(d=>{const label=[orderReference(d.order_id),datePT(d.delivery_date),d.delivery_method,d.tracking_number,d.received_by,d.notes].filter(Boolean).join(" · ");const row=el("div",null,"movement record-row");row.append(el("span",label),orderBadges(orders.data.find(o=>String(o.id)===String(d.order_id))),deleteButton("delivery",d.id,label));return row;}));
  if(!deliveries.data.length)$("deliveries").textContent="Ainda não existem entregas.";
- $("payment-order").replaceChildren(new Option("Selecionar encomenda",""),...orders.data.filter(o=>o.status!=="cancelled").map(o=>new Option("#"+o.id+" · "+(names.get(String(o.customer_id))||"Cliente #"+o.customer_id),String(o.id))));
- $("payments").replaceChildren(...payments.data.map(p=>el("p",["#"+p.order_id,fmt(p.amount)+" €",datePT(p.payment_date),p.payment_method,p.reference,p.notes].filter(Boolean).join(" · "),"movement")));
+ const paymentCandidates=await Promise.all(orders.data.filter(o=>o.status!=="cancelled").map(async o=>{
+ const id=String(o.id);
+ let lines=items.data.filter(i=>String(i.order_id)===id),receipts=payments.data.filter(p=>String(p.order_id)===id);
+ if(items.data.length>=100||payments.data.length>=100){
+ const [a,b]=await Promise.all([db.from("cz_order_items").select("quantity,unit_price").eq("order_id",id).limit(1000),db.from("cz_payments").select("amount").eq("order_id",id).limit(1000)]);
+ if(a.error||b.error||a.data.length>=1000||b.data.length>=1000)return null;
+ lines=a.data;receipts=b.data;
+ }
+ const balance=lines.reduce((n,i)=>n+Math.round(Number(i.unit_price)*100)*Number(i.quantity),0)-receipts.reduce((n,p)=>n+Math.round(Number(p.amount)*100),0);
+ return balance>0?new Option(orderReference(o)+" · "+(names.get(String(o.customer_id))||"Cliente "+o.customer_id)+" · Por receber: "+fmt(balance/100)+" €",id):null;
+ }));
+ if(token!==epoch)return;
+ $("payment-order").replaceChildren(new Option(paymentCandidates.some(Boolean)?"Selecionar encomenda":"Sem encomendas com saldo confirmado",""),...paymentCandidates.filter(Boolean));
+ $("payments").replaceChildren(...payments.data.map(p=>{const label=[orderReference(p.order_id),paymentLabel(p),datePT(p.payment_date),p.payment_method,p.reference,p.notes].filter(Boolean).join(" · ");const row=el("div",null,"movement record-row");row.append(el("span",label),orderBadges(orders.data.find(o=>String(o.id)===String(p.order_id))),deleteButton("payment",p.id,label));return row;}));
  if(!payments.data.length)$("payments").textContent="Ainda não existem pagamentos.";
  renderDaily(orders.data,items.data,payments.data,deliveries.data,names);
  const summary=$("commercial-summary");
@@ -189,14 +368,14 @@ async function loadCommercial(token){
  else for(const o of orders.data){
  const total=items.data.filter(i=>String(i.order_id)===String(o.id)).reduce((sum,i)=>sum+Math.round(Number(i.unit_price)*100)*Number(i.quantity),0);
  const paid=payments.data.filter(p=>String(p.order_id)===String(o.id)).reduce((sum,p)=>sum+Math.round(Number(p.amount)*100),0);
- const card=el("div",null,"summary-card");card.append(el("strong","#"+o.id+" · "+(names.get(String(o.customer_id))||"Cliente #"+o.customer_id)),el("p",({pending:"Pendente",confirmed:"Confirmada",in_production:"Em produção",ready:"Pronta para entrega",delivered:"Entregue",cancelled:"Cancelada"}[o.status]||o.status)));const metrics=el("div",null,"summary-values");for(const [label,value] of [["Artigos",total],["Recebido",paid],["Saldo",total-paid]]){const cell=el("div");cell.append(el("span",label),el("strong",fmt(value/100)+" €"));metrics.append(cell);}card.append(metrics);summary.append(card);
+ const card=el("div",null,"summary-card");card.append(el("strong",orderReference(o)+" · "+(names.get(String(o.customer_id))||"Cliente "+o.customer_id)),el("p",({pending:"Pendente",confirmed:"Confirmada",in_production:"Em produção",ready:"Pronta para entrega",delivered:"Entregue",cancelled:"Cancelada"}[o.status]||o.status)));const metrics=el("div",null,"summary-values");for(const [label,value] of [["Artigos",total],["Pagamento",paid],["Gorjetas",payments.data.filter(p=>String(p.order_id)===String(o.id)).reduce((n,p)=>n+tipCents(p),0)],["Total recebido",paid+payments.data.filter(p=>String(p.order_id)===String(o.id)).reduce((n,p)=>n+tipCents(p),0)],["Saldo",total-paid]]){const cell=el("div");cell.append(el("span",label),el("strong",fmt(value/100)+" €"));metrics.append(cell);}card.append(orderBadges(o),metrics);summary.append(card);
  }
  if(!customers.data.length)$("customers").textContent="Ainda não existem clientes.";
  if(!orders.data.length)$("orders").textContent="Ainda não existem encomendas.";
  $("commercial-status").textContent="Até 100 registos por lista.";
  $("operations").hidden=false;
 }
-$("commercial-refresh").onclick=load;
+$("commercial-refresh").onclick=()=>{if(!commercialBusy){persistDraft();load();}};
 
 let commercialBusy=false;
 async function saveCommercial(event,table,payload,updateId=null){
@@ -218,7 +397,7 @@ async function saveCommercial(event,table,payload,updateId=null){
  if(token!==epoch)return;
  form.reset();
  await load();
- if(authorizedUser===user)status.textContent=demo?"Registo fictício confirmado.":"Registo confirmado.";
+ if(authorizedUser===user){finishEntry(form, demo?"Registo fictício confirmado.":"Registo confirmado.");}
  }catch(e){if(token===epoch)status.textContent="Não foi possível confirmar o registo: "+e.message+". Verifica a lista antes de repetir.";}
  finally{commercialBusy=false;buttons.forEach(b=>b.disabled=false);}
 }
@@ -241,28 +420,94 @@ $("new-customer").onsubmit=e=>{
 };
 $("order-edit").onchange=()=>{
  const id=$("order-edit").value,form=$("new-order"),o=orderRecords.find(r=>String(r.id)===id);
- form.reset();$("order-edit").value=id;$("order-save").textContent=o?"Guardar alterações":"Criar encomenda";
+ form.reset();$("order-edit").value=id;$("order-save").textContent=o?"Guardar alterações":"Guardar encomenda completa";$("complete-items").hidden=!!o;for(const x of $("complete-lines").querySelectorAll("input,select,textarea"))x.disabled=!!o;
  form.querySelector(".form-feedback").textContent="";
- if(!o)return;
- if(![...$("order-customer").options].some(x=>x.value===String(o.customer_id)))$("order-customer").append(new Option("Cliente #"+o.customer_id,String(o.customer_id)));
+ showOrderStep(0);if(!o){if(!$("complete-lines").children.length)resetComplete();for(const row of $("complete-lines").children){const q=row.querySelector('[data-field="quantity"]');if(!q.value)q.value="1";}return;}
+ if(![...$("order-customer").options].some(x=>x.value===String(o.customer_id)))$("order-customer").append(new Option("Cliente "+o.customer_id,String(o.customer_id)));
  form.elements.namedItem("customer").value=String(o.customer_id);
  form.elements.namedItem("due_date").value=o.due_date||"";
+ form.elements.namedItem("due_date").dispatchEvent(new Event("input"));
  form.elements.namedItem("notes").value=o.notes||"";
 };
 $("item-edit").onchange=()=>{
  const id=$("item-edit").value,form=$("new-item"),i=itemRecords.find(r=>String(r.id)===id);
- form.reset();$("item-edit").value=id;$("item-save").textContent=i?"Guardar alterações":"Adicionar artigo";
+ form.reset();selectValues("catalog-color",catalogColors.map(c=>c.color_name));updateMaterials();$("item-edit").value=id;$("item-save").textContent=i?"Guardar alterações":"Adicionar artigo";
  $("item-order").disabled=!!i;form.querySelector(".form-feedback").textContent="";
  if(!i)return;
  $("item-order").value=String(i.order_id);
- for(const k of ["item_name","quantity","unit_price","material_name","color_name","customization"])form.elements.namedItem(k).value=i[k]??"";
+ for(const k of ["item_name","quantity","unit_price","customization"])form.elements.namedItem(k).value=i[k]??"";
+ selectValues("catalog-color",catalogColors.map(c=>c.color_name),i.color_name||"");updateMaterials(i.material_name||"");
 };
+function finishEntry(form,message){const panel=form.closest(".entry-panel");if(panel)panel.open=false;const module=form.closest("details[id^='module-']");if(module)module.open=true;$("commercial-write-status").textContent=message;}
+function revealEntry(form){const panel=form.closest(".entry-panel");if(panel)panel.open=true;form.scrollIntoView({block:"start"});}
+for(const panel of document.querySelectorAll(".entry-panel"))panel.addEventListener("toggle",()=>{if(panel.open)for(const other of panel.closest("details[id^='module-']").querySelectorAll(".entry-panel"))if(other!==panel)other.open=false;});
+let orderStep=0;
+function showOrderStep(n){
+ orderStep=n;const editing=!!$("order-edit").value;
+ for(const panel of document.querySelectorAll("#new-order [data-step]"))panel.hidden=editing?[1,3].includes(Number(panel.dataset.step)):Number(panel.dataset.step)!==n;
+ $("order-step-nav").hidden=editing;$("order-save").hidden=!editing&&n!==3;
+ $("order-prev").hidden=n===0;$("order-next").hidden=n===3;
+ $("order-step-label").textContent=["1 de 4 · Cliente","2 de 4 · Artigos","3 de 4 · Prazo e observações","4 de 4 · Confirmar"][n];
+ if(n===3){const f=$("new-order").elements;const summary=$("order-review");summary.replaceChildren(el("p","Cliente: "+($("order-customer").selectedOptions[0]?.textContent||"")),el("p","Prazo: "+(datePT(f.namedItem("due_date").value)||"Sem prazo")));for(const row of $("complete-lines").children){const get=k=>row.querySelector('[data-field="'+k+'"]').value;summary.append(el("p",get("item_name")+" · "+get("material_name")+" · "+get("color_name")+" · "+get("quantity")+" × "+get("unit_price")+" €"));}summary.append(el("strong",$("complete-total").textContent));}
+}
+$("order-prev").onclick=()=>showOrderStep(Math.max(0,orderStep-1));
+$("order-next").onclick=()=>{const panel=document.querySelector('#new-order [data-step="'+orderStep+'"]');for(const x of panel.querySelectorAll("input,select,textarea"))if(!x.reportValidity())return;showOrderStep(Math.min(3,orderStep+1));};
+for(const module of document.querySelectorAll("#operations details[id^='module-']"))module.addEventListener("toggle",()=>{if(module.open)for(const other of document.querySelectorAll("#operations details[id^='module-']"))if(other!==module)other.open=false;});
+let completeRequest=null;
+function draftKey(){return authorizedUser&&!demo&&!readOnly?"cz-order-draft-v1:"+authorizedUser:null;}
+function persistDraft(){
+ const key=draftKey();if(!key||$("order-edit").value)return;
+ const f=$("new-order").elements;
+ const draft={step:orderStep,customer:$("order-customer").value,due:f.namedItem("due_date").value,notes:f.namedItem("notes").value,lines:[...$("complete-lines").children].map(row=>Object.fromEntries([...row.querySelectorAll("[data-field]")].map(x=>[x.dataset.field,x.value]))),request:completeRequest};
+ try{sessionStorage.setItem(key,JSON.stringify(draft));}catch(e){if(completeRequest)throw Error("Não foi possível guardar a proteção de repetição no navegador.");}
+}
+function restoreDraft(){
+ const key=draftKey();if(!key)return;
+ try{const d=JSON.parse(sessionStorage.getItem(key)||"null");if(!d||!Array.isArray(d.lines)||!d.lines.length)return;
+ const f=$("new-order").elements;$("order-customer").value=d.customer;f.namedItem("due_date").value=d.due||"";f.namedItem("due_date").dispatchEvent(new Event("input"));f.namedItem("notes").value=d.notes||"";
+ $("complete-lines").replaceChildren();for(const line of d.lines.slice(0,100)){addCompleteLine();const row=$("complete-lines").lastElementChild;for(const k of ["catalog","item_name","color_name","material_name","quantity","unit_price","customization"]){const x=row.querySelector('[data-field="'+k+'"]');if(x.tagName==="SELECT"&&line[k]&&![...x.options].some(o=>o.value===line[k]))x.add(new Option(line[k],line[k]));x.value=line[k]??"";if(k==="color_name")x.onchange();}}
+ completeRequest=d.request||null;completeTotal();showOrderStep(0);
+ if(completeRequest)$("new-order").querySelector(".form-feedback").textContent="Tentativa anterior por confirmar. Repete a gravação com os mesmos dados.";
+ }catch(e){$("new-order").querySelector(".form-feedback").textContent="Não foi possível recuperar o rascunho.";}
+}
+$("new-order").addEventListener("input",()=>persistDraft());
+$("new-order").addEventListener("change",()=>persistDraft());
+function completeTotal(){let cents=0;for(const row of $("complete-lines").children)cents+=Math.round(Number(row.querySelector('[data-field="unit_price"]').value)*100)*Number(row.querySelector('[data-field="quantity"]').value);$("complete-total").textContent="Total: "+fmt(cents/100)+" €";}
+function addCompleteLine(){
+ const parent=$("complete-lines");if(parent.children.length>=100)return;
+ const row=el("div",null,"complete-line");
+ const field=(label,key,tag="input")=>{const l=el("label",label),x=el(tag);x.dataset.field=key;x.lang="pt-PT";x.spellcheck=["item_name","customization"].includes(key);l.append(x);row.append(l);return x;};
+ const catalog=field("Artigo do catálogo","catalog","select"),name=field("Descrição","item_name"),color=field("Cor","color_name","select"),material=field("Material","material_name","select"),qty=field("Quantidade","quantity"),price=field("Preço unitário (€)","unit_price"),notes=field("Personalização","customization");
+ const options=(select,values)=>select.replaceChildren(new Option("Selecionar",""),...Array.from(new Set(values.filter(Boolean))).sort().map(v=>new Option(v,v)));
+ catalog.replaceChildren(new Option("Artigo personalizado",""),...catalogItems.map(i=>new Option(i.name,String(i.id))));
+ options(color,catalogColors.map(c=>c.color_name));options(material,catalogColors.map(c=>c.material));
+ color.onchange=()=>options(material,catalogColors.filter(c=>!color.value||c.color_name===color.value).map(c=>c.material));
+ catalog.onchange=()=>{const i=catalogItems.find(x=>String(x.id)===catalog.value);if(i){name.value=i.name;price.value=i.price??"";if(i.default_color&&!Array.from(color.options).some(o=>o.value===i.default_color))color.add(new Option(i.default_color,i.default_color));color.value=i.default_color||"";color.onchange();if(i.default_material&&!Array.from(material.options).some(o=>o.value===i.default_material))material.add(new Option(i.default_material,i.default_material));material.value=i.default_material||"";completeTotal();}};
+ name.required=true;qty.type="number";qty.min="1";qty.step="1";qty.defaultValue="1";qty.value="1";qty.required=true;price.type="number";price.min="0";price.step="0.01";price.required=true;
+ row.oninput=completeTotal;const remove=el("button","Remover artigo","danger-action");remove.type="button";remove.onclick=()=>{if(parent.children.length>1){row.remove();completeTotal();persistDraft();}};row.append(remove);parent.append(row);completeTotal();
+}
+function resetComplete(){completeRequest=null;$("complete-lines").replaceChildren();addCompleteLine();showOrderStep(0);}
+$("complete-add").onclick=()=>{addCompleteLine();persistDraft();};
+async function saveComplete(e,customer_id,f){
+ e.preventDefault();const status=e.currentTarget.querySelector(".form-feedback");
+ if(readOnly){status.textContent="Modo de teste local: nenhuma alteração enviada.";return;}
+ if(commercialBusy||!authorizedUser||$("operations").hidden)return;
+ const items=[...$("complete-lines").children].map(row=>{const get=k=>row.querySelector('[data-field="'+k+'"]').value.trim();return {item_name:get("item_name"),quantity:Number(get("quantity")),unit_price:Number(get("unit_price")),material_name:get("material_name")||null,color_name:get("color_name")||null,customization:get("customization")||null};});
+ if(!items.length||items.some(i=>!i.item_name||!Number.isInteger(i.quantity)||i.quantity<1||!Number.isFinite(i.unit_price)||i.unit_price<0)){status.textContent="Verifica os artigos.";return;}
+ const payload={p_customer_id:customer_id,p_items:items,p_due_date:f.get("due_date")||null,p_notes:String(f.get("notes")||"").trim()||null};
+ const signature=JSON.stringify(payload);if(completeRequest&&completeRequest.signature!==signature){status.textContent="Existe uma tentativa anterior por confirmar. Repõe os dados originais e repete, ou verifica a lista de encomendas antes de atualizar a página.";return;}
+ completeRequest??={signature,id:crypto.randomUUID()};
+ const token=epoch,user=authorizedUser;commercialBusy=true;const controls=[...$("new-order").querySelectorAll("input,select,textarea,button")];controls.forEach(b=>b.disabled=true);
+ try{persistDraft();const session=await db.auth.getSession();if(session.error||session.data.session?.user.id!==user||token!==epoch)throw Error("Sessão alterada.");const result=await db.rpc("cz_create_order_complete",{...payload,p_request_id:completeRequest.id});if(result.error)throw result.error;if(token!==epoch)return;const key=draftKey();if(key)sessionStorage.removeItem(key);completeRequest=null;await load();if(authorizedUser===user)finishEntry($("new-order"),"Encomenda completa guardada.");}
+ catch(err){if(token===epoch)status.textContent="Não foi possível confirmar: "+err.message+". Repete com os mesmos dados.";}finally{commercialBusy=false;controls.forEach(b=>b.disabled=false);}
+}
 $("new-order").onsubmit=e=>{
  const customer_id=e.currentTarget.elements.namedItem("customer").value;
  if(!/^\d+$/.test(customer_id)){e.preventDefault();return;}
  const f=new FormData(e.currentTarget);
  const id=$("order-edit").value||null;
- saveCommercial(e,"cz_orders",{customer_id,...(id?{}:{status:"pending"}),due_date:f.get("due_date")||null,notes:String(f.get("notes")||"").trim()||null},id);
+ if(!id){if(orderStep!==3){e.preventDefault();return;}return saveComplete(e,customer_id,f);}
+ saveCommercial(e,"cz_orders",{customer_id,due_date:f.get("due_date")||null,notes:String(f.get("notes")||"").trim()||null},id);
 };
 
 $("new-item").onsubmit=e=>{
@@ -305,6 +550,7 @@ $("new-delivery").onsubmit=async e=>{
  e.preventDefault();
  const form=e.currentTarget,status=form.querySelector(".form-feedback"),f=new FormData(form);
  const items=[...$("delivery-lines").querySelectorAll("input[data-item]")].filter(i=>Number(i.value)>0).map(i=>({order_item_id:i.dataset.item,quantity:Number(i.value)}));
+ if(!orderRecords.some(o=>String(o.id)===String(f.get("order"))&&o.status==="ready")){status.textContent="A encomenda tem de estar pronta para entrega.";return;}
  if(!items.length){status.textContent="Indica pelo menos uma quantidade a entregar.";return;}
  if(!form.reportValidity())return;
  if(readOnly){status.textContent="Modo de teste local: nenhuma alteração enviada.";return;}
@@ -324,16 +570,50 @@ $("new-delivery").onsubmit=async e=>{
  deliveryRetry=null;
  if(token!==epoch)return;
  await load();
- if(authorizedUser===user)status.textContent=demo?"Entrega fictícia confirmada.":"Entrega confirmada.";
+ if(authorizedUser===user)finishEntry(form,demo?"Entrega fictícia confirmada.":"Entrega confirmada.");
  }catch(err){if(token===epoch)status.textContent="Entrega não confirmada: "+err.message+" Verifica o histórico antes de repetir.";}
  finally{commercialBusy=false;buttons.forEach(b=>b.disabled=false);}
+};
+const paymentForm=$("new-payment");
+const paymentBox=el("div",null,"summary-card");paymentBox.id="payment-details";paymentBox.setAttribute("aria-live","polite");paymentForm.prepend(paymentBox);paymentBox.style.gridColumn="1/-1";paymentBox.hidden=true;
+const amountInput=paymentForm.elements.namedItem("amount");
+function renderPaymentBalance(){
+ const preview=$("payment-balance-preview");if(!preview||!paymentDetails)return;
+ const cents=Math.max(0,Math.round(Number(amountInput.value)*100)||0);
+ const tip=Math.max(0,cents-paymentDetails.balance);
+ preview.textContent="Pagamento da encomenda: "+fmt(Math.min(cents,paymentDetails.balance)/100)+" € · Gorjeta: "+fmt(tip/100)+" € · Saldo após pagamento: "+fmt(Math.max(0,paymentDetails.balance-cents)/100)+" €";
+}
+amountInput.addEventListener("input",renderPaymentBalance);
+$("payment-order").onchange=async()=>{
+ const id=$("payment-order").value,seq=++paymentSequence,token=epoch;
+ paymentDetails=null;paymentBox.hidden=!id;amountInput.value="";amountInput.removeAttribute("max");paymentBox.textContent=id?"A consultar valores…":"Seleciona uma encomenda.";
+ if(!id)return;
+ try{
+ const [items,payments]=await Promise.all([db.from("cz_order_items").select("item_name,quantity,unit_price").eq("order_id",id).limit(1000),db.from("cz_payments").select("amount,tip_amount,payment_date,payment_method").eq("order_id",id).limit(1000)]);
+ if(seq!==paymentSequence||token!==epoch)return;
+ if(items.error||payments.error||items.data.length>=1000||payments.data.length>=1000)throw Error("Não foi possível confirmar os valores completos.");
+ const total=items.data.reduce((n,i)=>n+Math.round(Number(i.unit_price)*100)*Number(i.quantity),0);
+ const paid=payments.data.reduce((n,p)=>n+Math.round(Number(p.amount)*100),0);
+ const balance=Math.max(0,total-paid);
+ paymentDetails={id,balance};
+ paymentBox.replaceChildren(el("strong","Artigos da encomenda"),...items.data.map(i=>el("p",i.quantity+" × "+i.item_name+" · "+fmt(i.unit_price)+" € / un. · "+fmt(Math.round(Number(i.unit_price)*100)*Number(i.quantity)/100)+" €")));
+ paymentBox.append(el("p","Total: "+fmt(total/100)+" €"),el("p","Pagamento: "+fmt(paid/100)+" €"),el("p","Gorjetas: "+fmt(payments.data.reduce((n,p)=>n+tipCents(p),0)/100)+" €"),el("p","Total recebido: "+fmt((paid+payments.data.reduce((n,p)=>n+tipCents(p),0))/100)+" €"),el("strong","Por receber: "+fmt(balance/100)+" €"));
+ for(const p of payments.data)paymentBox.append(el("p",datePT(p.payment_date)+" · "+paymentLabel(p)+" · "+(p.payment_method||"")));
+ const settle=el("button","Liquidar total");settle.type="button";settle.disabled=balance<=0;settle.onclick=()=>{amountInput.value=(balance/100).toFixed(2);renderPaymentBalance();};paymentBox.append(settle);
+ const preview=el("p","");preview.id="payment-balance-preview";paymentBox.append(preview);renderPaymentBalance();
+ }catch(e){if(seq===paymentSequence&&token===epoch)paymentBox.textContent=e.message;}
 };
 $("new-payment").onsubmit=e=>{
  const f=new FormData(e.currentTarget),order_id=String(f.get("order")),amount=Number(f.get("amount")),payment_date=String(f.get("payment_date"));
  if(!/^\d+$/.test(order_id)||!Number.isFinite(amount)||amount<=0||!/^\d{4}-\d{2}-\d{2}$/.test(payment_date)){e.preventDefault();$("commercial-write-status").textContent="Verifica os dados do pagamento.";return;}
- saveCommercial(e,"cz_payments",{order_id,amount,payment_date,...Object.fromEntries(["payment_method","reference","notes"].map(k=>[k,String(f.get(k)||"").trim()||null]))});
+ if(!paymentDetails||paymentDetails.id!==order_id||paymentDetails.balance<=0||Math.abs(amount*100-Math.round(amount*100))>0.000001){e.preventDefault();$("commercial-write-status").textContent="Confirma o saldo da encomenda antes de registar o pagamento.";return;}
+ const cents=Math.round(amount*100),tip=Math.max(0,cents-paymentDetails.balance);
+ if(tip>0&&!window.confirm("Confirmas a gorjeta de "+fmt(tip/100)+" €?")){e.preventDefault();return;}
+ saveCommercial(e,"cz_payments",{order_id,amount:Math.min(cents,paymentDetails.balance)/100,...(tip>0?{tip_amount:tip/100}:{}),payment_date,...Object.fromEntries(["payment_method","reference","notes"].map(k=>[k,String(f.get(k)||"").trim()||null]))});
 };
 
 if(demo){$("logout").textContent="Sair da demonstração";$("logout").onclick=()=>location.href="gestao.html";}load();
 
 for(const link of document.querySelectorAll(".quick-nav a"))link.addEventListener("click",()=>{const target=document.getElementById(link.hash.slice(1));if(target?.tagName==="DETAILS")target.open=true;});
+
+prepareDates();

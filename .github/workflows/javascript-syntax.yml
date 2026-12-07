@@ -1,0 +1,19 @@
+name: Validação JavaScript
+on:
+  pull_request:
+  push:
+    branches: [feat/camadazen-gestao-1-1]
+permissions:
+  contents: read
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verificar sintaxe dos módulos
+        run: |
+          node --input-type=module --check < app.js
+          node --input-type=module --check < gestao.js

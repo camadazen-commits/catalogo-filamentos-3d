@@ -46,7 +46,7 @@
         <span class="section-note" id="filament-count">Catálogo público</span>
       </div>
       <div class="toolbar">
-        <label class="searchbox"><span aria-hidden="true">⌕</span><input id="search" type="search" placeholder="Procurar marca, material ou cor..." aria-label="Pesquisar filamentos"></label>
+        <label class="searchbox"><span aria-hidden="true">⌕</span><input id="search" type="search" placeholder="Procurar marca, material ou cor..." aria-label="Pesquisar filamentos" spellcheck="false" lang="pt-PT"></label>
         <select id="material-filter" aria-label="Filtrar por material"><option value="">Todos os materiais</option></select>
         <select id="brand-filter" aria-label="Filtrar por marca"><option value="">Todas as marcas</option></select>
       </div>
@@ -68,7 +68,7 @@
     <div class="section-heading"><div><span class="eyebrow">03 / GESTÃO</span><h2>Área privada</h2></div><span class="section-note">Acesso reservado ao administrador</span></div>
     <div id="admin-login" class="admin-panel">
       <h3>Entrar na administração</h3><p>Utiliza o email e a palavra-passe da conta criada no Supabase.</p>
-      <form id="login-form" class="admin-form"><label>Email<input id="login-email" type="email" autocomplete="username" required></label><label>Palavra-passe<input id="login-password" type="password" autocomplete="current-password" required></label><button type="submit" class="hero-cta">Entrar</button></form>
+      <form id="login-form" class="admin-form"><label>Email<input id="login-email" type="email" autocomplete="username" required spellcheck="false" lang="pt-PT"></label><label>Palavra-passe<input id="login-password" type="password" autocomplete="current-password" required spellcheck="false" lang="pt-PT"></label><button type="submit" class="hero-cta">Entrar</button></form>
       <p id="login-message" class="admin-message" role="status"></p>
     </div>
     <div id="admin-dashboard" hidden>
@@ -77,11 +77,11 @@
       <div class="admin-panel">
         <h3 id="print-form-heading">Adicionar impressão</h3>
         <form id="print-form" class="admin-form admin-form-grid" lang="pt-PT" spellcheck="true">
-          <label>Nome da peça<input spellcheck="true" lang="pt-PT" id="print-name" required placeholder="Ex.: Suporte de secretária"></label>
-          <label>Preço (€)<input id="print-price" type="number" min="0" step="0.01" placeholder="Ex.: 12.50"></label>
-          <label class="wide-field">Descrição<textarea spellcheck="true" lang="pt-PT" id="print-description" rows="3" placeholder="Descrição breve da peça"></textarea></label>
-          <label class="wide-field">Informações úteis<textarea spellcheck="true" lang="pt-PT" id="print-useful-info" rows="3" placeholder="Dimensões, utilização, cuidados, personalização..."></textarea></label>
-          <label class="wide-field">Observações<textarea spellcheck="true" lang="pt-PT" id="print-observations" rows="3" placeholder="Prazos, limitações ou notas adicionais"></textarea></label>
+          <label>Nome da peça<input id="print-name" required placeholder="Ex.: Suporte de secretária" spellcheck="true" lang="pt-PT"></label>
+          <label>Cor predefinida<select id="print-default-color"><option value="">Sem predefinição</option></select></label><label>Material predefinido<select id="print-default-material"><option value="">Sem predefinição</option></select></label><label>Preço (€)<input id="print-price" type="number" min="0" step="0.01" placeholder="Ex.: 12.50"></label>
+          <label class="wide-field">Descrição<textarea id="print-description" rows="3" placeholder="Descrição breve da peça" spellcheck="true" lang="pt-PT"></textarea></label>
+          <label class="wide-field">Informações úteis<textarea id="print-useful-info" rows="3" placeholder="Dimensões, utilização, cuidados, personalização..." spellcheck="true" lang="pt-PT"></textarea></label>
+          <label class="wide-field">Observações<textarea id="print-observations" rows="3" placeholder="Prazos, limitações ou notas adicionais" spellcheck="true" lang="pt-PT"></textarea></label>
           <label class="wide-field">Fotografias (máximo 4)<input id="print-photos" type="file" accept="image/*" multiple><small>Ao editar, as novas imagens são adicionadas às existentes até ao máximo de quatro.</small></label>
           <div id="print-existing-photos" class="wide-field" hidden></div>
           <div id="print-photo-choices" class="wide-field" aria-live="polite"></div>
@@ -96,10 +96,10 @@
       </div>
       <div class="admin-panel"><h3>Gerir impressões</h3><div id="admin-print-list"></div></div>
       <div class="admin-panel"><h3>Adicionar filamento</h3><form id="filament-form" class="admin-form admin-form-grid" lang="pt-PT" spellcheck="true">
-        <label>Marca<input spellcheck="true" lang="pt-PT" id="new-brand" list="brand-options" required placeholder="Ex.: Bambu Lab"><datalist id="brand-options"></datalist></label>
-        <label>Material<input spellcheck="true" lang="pt-PT" id="new-material" list="material-options" required placeholder="Ex.: PLA"><datalist id="material-options"></datalist></label>
-        <label>Nome da cor<input spellcheck="true" lang="pt-PT" id="color-name" required placeholder="Ex.: Azul céu"></label>
-        <label>Referência da cor<input id="color-reference" placeholder="Ex.: #4A90E2"><span id="color-preview" class="color-preview">Pré-visualização da cor</span></label>
+        <label>Marca<input id="new-brand" list="brand-options" required placeholder="Ex.: Bambu Lab" spellcheck="false" lang="pt-PT"><datalist id="brand-options"></datalist></label>
+        <label>Material<input id="new-material" list="material-options" required placeholder="Ex.: PLA" spellcheck="false" lang="pt-PT"><datalist id="material-options"></datalist></label>
+        <label>Nome da cor<input id="color-name" required placeholder="Ex.: Azul céu" spellcheck="true" lang="pt-PT"></label>
+        <label>Referência da cor<input id="color-reference" placeholder="Ex.: #4A90E2" spellcheck="false" lang="pt-PT"><span id="color-preview" class="color-preview">Pré-visualização da cor</span></label>
         <label>Peso inicial (g)<input id="weight-total" type="number" min="1" value="1000" required></label>
         <label>Peso restante (g)<input id="weight-remaining" type="number" min="0" value="1000" required></label>
         <label class="file-label">Fotografia<input id="filament-photo" type="file" accept="image/*"></label>
