@@ -244,8 +244,12 @@ $("catalog-color").onchange=()=>updateMaterials();
 $("catalog-item").onchange=()=>{const item=catalogItems.find(i=>String(i.id)===$("catalog-item").value);if(!item)return;const form=$("new-item");form.elements.namedItem("item_name").value=item.name;form.elements.namedItem("unit_price").value=item.price??"";selectValues("catalog-color",catalogColors.map(c=>c.color_name),item.default_color||"");updateMaterials(item.default_material||"");$("catalog-note").textContent=item.price==null?"Preço sob consulta: indica o valor acordado.":"Preço de referência preenchido; podes ajustá-lo.";};
 async function loadCatalogOptions(token){
  let prints,filaments;
- const catalogDb=demo?window.supabase.createClient("https://zvcifolrildgandjfkzy.supabase.co","sb_publishable_MX6RLJjYE1GzTom9Ath_Uw_AXPPOqPK",{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}}):db;
- [prints,filaments]=await Promise.all([catalogDb.from("catalog_prints").select("id,name,price,default_color,default_material").order("name"),catalogDb.from("catalog_filaments").select("material,color_name").order("color_name")]);
+ if(demo){
+  prints={data:[{id:10,name:"Artigo de teste",price:12.5,default_color:"Branco",default_material:"PLA"}]};
+  filaments={data:[{color_name:"Branco",material:"PLA"},{color_name:"Branco",material:"PETG"},{color_name:"Preto",material:"PLA"}]};
+ }else{
+  [prints,filaments]=await Promise.all([db.from("catalog_prints").select("id,name,price,default_color,default_material").order("name"),db.from("catalog_filaments").select("material,color_name").order("color_name")]);
+ }
  if(token!==epoch)return;
  catalogItems=prints.data||[];catalogColors=filaments.data||[];
  $("catalog-item").replaceChildren(new Option("Artigo personalizado",""),...catalogItems.map(i=>new Option(i.name+(i.price==null?" · Sob consulta":" · "+fmt(i.price)+" €"),String(i.id))));
