@@ -2,7 +2,48 @@
 const SUPABASE_URL = "https://zvcifolrildgandjfkzy.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_MX6RLJjYE1GzTom9Ath_Uw_AXPPOqPK";
 const localPreview = ["localhost","127.0.0.1","[::1]"].includes(location.hostname);
-const client = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+const catalogDemo = localPreview && new URLSearchParams(location.search).get("demo")==="1";
+function demoCatalogClient(){
+  let next=100;
+  const materials=[{id:1,name:"PLA"},{id:2,name:"PETG"}],brands=[{id:1,name:"Marca de teste"}];
+  const tables={materials,brands,filaments:[
+    {id:1,brand_id:1,material_id:1,color_name:"Branco",color_reference:"#FFFFFF",weight_total:1000,weight_remaining:800,is_public:true,is_archived:false},
+    {id:2,brand_id:1,material_id:2,color_name:"Branco",color_reference:"#FFFFFF",weight_total:1000,weight_remaining:700,is_public:true,is_archived:false},
+    {id:3,brand_id:1,material_id:1,color_name:"Preto",color_reference:"#222222",weight_total:1000,weight_remaining:600,is_public:true,is_archived:false}
+  ],prints:[{id:10,name:"Artigo de teste",price:12.5,default_color:"Branco",default_material:"PLA",is_public:true}],print_materials:[{print_id:10,material_id:1}],print_photos:[]};
+  const same=(a,b)=>String(a)===String(b);
+  const session={user:{id:"demo-catalog",email:"demo@example.invalid"}};
+  const urls=new Map();
+  function rowsFor(t){
+    if(t==="catalog_filaments")return tables.filaments.filter(f=>f.is_public&&!f.is_archived).map(f=>({...f,brand:brands.find(b=>same(b.id,f.brand_id))?.name,material:materials.find(m=>same(m.id,f.material_id))?.name,available:f.weight_remaining>0}));
+    if(t==="catalog_prints")return tables.prints.filter(p=>p.is_public);
+    if(t==="catalog_print_photos")return tables.print_photos.filter(p=>tables.prints.some(x=>x.is_public&&same(x.id,p.print_id)));
+    if(t==="catalog_print_materials")return tables.print_materials.filter(p=>tables.prints.some(x=>x.is_public&&same(x.id,p.print_id))).map(p=>({...p,material_name:materials.find(m=>same(m.id,p.material_id))?.name}));
+    if(!Object.hasOwn(tables,t))throw Error("Tabela indisponível na demonstração.");
+    return tables[t];
+  }
+  return {
+    auth:{getSession:async()=>({data:{session}}),onAuthStateChange:()=>{},signOut:async()=>({error:null}),signInWithPassword:async()=>({data:{session,user:session.user},error:null})},
+    rpc:async(name,p)=>{if(name==="cz_current_role")return {data:"admin",error:null};if(name==="cz_set_filament_archived"){const f=tables.filaments.find(x=>same(x.id,p.p_filament_id));if(f)f.is_archived=p.p_archived;return {error:null};}return {error:Error("Operação indisponível na demonstração.")};},
+    functions:{invoke:async()=>({error:Error("Envio externo desativado na demonstração.")})},
+    storage:{from:()=>({upload:async(path,file)=>{urls.set(path,URL.createObjectURL(file));return {error:null};},getPublicUrl:path=>({data:{publicUrl:urls.get(path)}})})},
+    from(t){
+      let filters=[],sorts=[],mode="read",payload,single=false;
+      const q={select(){return q},eq(k,v){filters.push(r=>same(r[k],v));return q},in(k,v){filters.push(r=>v.some(x=>same(x,r[k])));return q},order(k,o={}){sorts.push([k,o.ascending!==false]);return q},insert(p){mode="insert";payload=p;return q},upsert(p){mode="upsert";payload=p;return q},update(p){mode="update";payload=p;return q},delete(){mode="delete";return q},single(){single=true;return q},then(resolve,reject){
+        return Promise.resolve().then(()=>{
+          let rows=rowsFor(t).filter(r=>filters.every(f=>f(r)));
+          if(mode==="insert"||mode==="upsert"){rows=(Array.isArray(payload)?payload:[payload]).map(p=>{let r=mode==="upsert"?tables[t].find(x=>x.name===p.name):null;if(r){Object.assign(r,p);return r;}r={id:next++,...(t==="filaments"?{is_archived:false}:{}),...p};tables[t].push(r);return r;});}
+          if(mode==="update")rows.forEach(r=>Object.assign(r,payload));
+          if(mode==="delete"){const removed=new Set(rows);tables[t]=tables[t].filter(r=>!removed.has(r));}
+          rows=rows.map(r=>t==="filaments"?{...r,brands:brands.find(b=>same(b.id,r.brand_id)),materials:materials.find(m=>same(m.id,r.material_id))}:{...r});
+          rows.sort((a,b)=>{for(const [k,asc] of sorts){const c=String(a[k]??"").localeCompare(String(b[k]??""));if(c)return asc?c:-c;}return 0;});
+          return {data:single?rows[0]:rows,error:null};
+        }).catch(error=>({data:null,error})).then(resolve,reject);
+      }};return q;
+    }
+  };
+}
+const client = catalogDemo ? demoCatalogClient() : window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
   global: {fetch: (input, init) => {
     const url = new URL(typeof input==="string"?input:input.url||String(input),location.href);
     const method = (init?.method || input?.method || "GET").toUpperCase();
@@ -42,7 +83,7 @@ function makeImage(url, alt) {
   if (!url) return null;
   try {
     const parsed = new URL(url);
-    if (!["https:", "http:"].includes(parsed.protocol)) return null;
+    if (!["https:", "http:"].includes(parsed.protocol) && !(catalogDemo && parsed.protocol==="blob:")) return null;
     const img = document.createElement("img");
     img.src = parsed.href; img.alt = alt; img.loading = "lazy"; img.className = "catalog-photo";
     img.onerror = () => img.remove();
