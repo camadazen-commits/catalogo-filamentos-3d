@@ -464,7 +464,7 @@ function completeTotal(){let cents=0;for(const row of $("complete-lines").childr
 function addCompleteLine(){
  const parent=$("complete-lines");if(parent.children.length>=100)return;
  const row=el("div",null,"complete-line");
- const field=(label,key,tag="input")=>{const l=el("label",label),x=el(tag);x.dataset.field=key;l.append(x);row.append(l);return x;};
+ const field=(label,key,tag="input")=>{const l=el("label",label),x=el(tag);x.dataset.field=key;x.lang="pt-PT";x.spellcheck=["item_name","customization"].includes(key);l.append(x);row.append(l);return x;};
  const catalog=field("Artigo do catálogo","catalog","select"),name=field("Descrição","item_name"),color=field("Cor","color_name","select"),material=field("Material","material_name","select"),qty=field("Quantidade","quantity"),price=field("Preço unitário (€)","unit_price"),notes=field("Personalização","customization");
  const options=(select,values)=>select.replaceChildren(new Option("Selecionar",""),...Array.from(new Set(values.filter(Boolean))).sort().map(v=>new Option(v,v)));
  catalog.replaceChildren(new Option("Artigo personalizado",""),...catalogItems.map(i=>new Option(i.name,String(i.id))));
