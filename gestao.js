@@ -17,7 +17,17 @@ function demoClient(){
  const q={select(){return q},eq(k,v){filters.push(r=>same(r[k],v));return q},in(k,v){filters.push(r=>v.some(x=>same(x,r[k])));return q},not(k,op,v){filters.push(r=>!v.slice(1,-1).split(",").includes(r[k]));return q},order(k,o={}){sort=[k,o.ascending!==false];return q},limit(n){limit=n;return q},insert(p){mode="insert";payload=p;return q},update(p){mode="update";payload=p;return q},single(){single=true;return q},then(resolve,reject){
  return Promise.resolve().then(()=>{
  let rows=tables[table].filter(r=>filters.every(f=>f(r)));
- if(mode==="insert")rows=[insert(table,payload)];
+ if(mode==="insert"){
+ if(table==="cz_payments"){
+ const o=tables.cz_orders.find(r=>same(r.id,payload.order_id));
+ const total=tables.cz_order_items.filter(r=>same(r.order_id,payload.order_id)).reduce((n,r)=>n+Math.round(Number(r.unit_price)*100)*Number(r.quantity),0);
+ const paid=tables.cz_payments.filter(r=>same(r.order_id,payload.order_id)).reduce((n,r)=>n+Math.round(Number(r.amount)*100),0);
+ const amount=Number(payload.amount),tip=Number(payload.tip_amount??0),cents=Math.round(amount*100);
+ if(!o||o.status==="cancelled"||!Number.isFinite(amount)||!Number.isFinite(tip)||amount<=0||tip<0||Math.abs(amount*100-cents)>1e-6||Math.abs(tip*100-Math.round(tip*100))>1e-6||cents>total-paid||(tip>0&&cents!==total-paid))throw Error("Pagamento ou gorjeta incompatível com o saldo.");
+ payload={...payload,tip_amount:tip};
+ }
+ rows=[insert(table,payload)];
+ }
  if(mode==="update")for(const r of rows){
  if(table==="cz_order_items"){const o=tables.cz_orders.find(o=>same(o.id,r.order_id));const delivered=tables.cz_delivery_items.filter(d=>same(d.order_item_id,r.id)).reduce((n,d)=>n+d.quantity,0);if(!o||["delivered","cancelled"].includes(o.status)||Number(payload.quantity??r.quantity)<delivered)throw Error("Alteração incompatível com as entregas.");}
  if(table==="cz_orders"&&payload.status==="cancelled"&&tables.cz_deliveries.some(d=>same(d.order_id,r.id)))throw Error("Encomenda com entregas.");
