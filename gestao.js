@@ -200,6 +200,8 @@ const searchRecords={customers:[],orders:[],"order-items":[]};
 function orderReference(value){const o=typeof value==="object"?value:searchRecords.orders.find(r=>String(r.id)===String(value));const id=o?.id??value;const year=/^\d{4}-\d{2}-\d{2}$/.test(o?.order_date||"")?o.order_date.slice(0,4):null;return year?"ENC-"+year+"-"+String(id).padStart(4,"0"):"ENC-"+String(id).padStart(4,"0");}
 
 let profilePayments=[],profileDeliveries=[];
+const tipCents=p=>Math.round(Number(p.tip_amount||0)*100);
+const paymentLabel=p=>fmt(p.amount)+" €"+(tipCents(p)>0?" · Gorjeta: "+fmt(tipCents(p)/100)+" € · Total recebido: "+fmt((Math.round(Number(p.amount)*100)+tipCents(p))/100)+" €":"");
 let paymentDetails=null,paymentSequence=0;
 function openCustomerProfile(c){
  const panel=$("customer-profile");panel.replaceChildren();panel.hidden=false;
@@ -216,7 +218,7 @@ function openCustomerProfile(c){
  const deliveries=profileDeliveries.filter(d=>ids.has(String(d.order_id)));
  const incomplete=[searchRecords.orders,searchRecords["order-items"],profilePayments,profileDeliveries].some(a=>a.length>=100);
  if(incomplete)panel.append(el("p","Histórico possivelmente incompleto: limite de 100 registos por lista."));
- else{const total=items.filter(i=>orders.some(o=>String(o.id)===String(i.order_id)&&o.status!=="cancelled")).reduce((n,i)=>n+Math.round(Number(i.unit_price)*100)*Number(i.quantity),0);const paid=payments.filter(p=>orders.some(o=>String(o.id)===String(p.order_id)&&o.status!=="cancelled")).reduce((n,p)=>n+Math.round(Number(p.amount)*100),0);panel.append(el("p","Total não cancelado: "+fmt(total/100)+" € · Recebido: "+fmt(paid/100)+" € · Saldo: "+fmt((total-paid)/100)+" €"));}
+ else{const total=items.filter(i=>orders.some(o=>String(o.id)===String(i.order_id)&&o.status!=="cancelled")).reduce((n,i)=>n+Math.round(Number(i.unit_price)*100)*Number(i.quantity),0);const paid=payments.filter(p=>orders.some(o=>String(o.id)===String(p.order_id)&&o.status!=="cancelled")).reduce((n,p)=>n+Math.round(Number(p.amount)*100),0);panel.append(el("p","Total não cancelado: "+fmt(total/100)+" € · Pagamento: "+fmt(paid/100)+" € · Gorjetas: "+fmt(payments.reduce((n,p)=>n+tipCents(p),0)/100)+" € · Saldo: "+fmt((total-paid)/100)+" €"));}
  panel.append(el("h4","Encomendas e artigos"));
  const labels={pending:"Pendente",confirmed:"Confirmada",in_production:"Em produção",ready:"Pronta para entrega",delivered:"Entregue",cancelled:"Cancelada"};
  for(const o of orders){const row=el("div",null,"summary-card");row.append(el("strong",orderReference(o)+" · "+(labels[o.status]||o.status)),el("p",o.due_date?"Prazo: "+datePT(o.due_date):"Sem prazo"));
@@ -224,7 +226,7 @@ function openCustomerProfile(c){
  if(orderRecords.some(x=>String(x.id)===String(o.id)))button(row,"Editar encomenda",()=>{$("module-orders").open=true;$("order-edit").value=String(o.id);$("order-edit").onchange();revealEntry($("new-order"));});panel.append(row);}
  if(!orders.length)panel.append(el("p","Sem encomendas carregadas."));
  panel.append(el("h4","Entregas"));for(const d of deliveries)panel.append(el("p",[orderReference(d.order_id),datePT(d.delivery_date),d.delivery_method,d.tracking_number].filter(Boolean).join(" · "),"movement"));if(!deliveries.length)panel.append(el("p","Sem entregas carregadas."));
- panel.append(el("h4","Pagamentos"));for(const p of payments)panel.append(el("p",[orderReference(p.order_id),datePT(p.payment_date),fmt(p.amount)+" €",p.payment_method].filter(Boolean).join(" · "),"movement"));if(!payments.length)panel.append(el("p","Sem pagamentos carregados."));
+ panel.append(el("h4","Pagamentos"));for(const p of payments)panel.append(el("p",[orderReference(p.order_id),datePT(p.payment_date),paymentLabel(p),p.payment_method].filter(Boolean).join(" · "),"movement"));if(!payments.length)panel.append(el("p","Sem pagamentos carregados."));
  panel.scrollIntoView({block:"start"});
 }
 
@@ -304,7 +306,7 @@ async function loadCommercial(token){
  db.from("cz_orders").select("id,customer_id,status,order_date,due_date,notes,archived").order("id",{ascending:false}).limit(100),
  db.from("cz_order_items").select("id,order_id,item_name,quantity,unit_price,material_name,color_name,customization").order("id",{ascending:false}).limit(100),
  db.from("cz_deliveries").select("id,order_id,delivery_date,delivery_method,tracking_number,received_by,notes").order("id",{ascending:false}).limit(100),
- db.from("cz_payments").select("id,order_id,amount,payment_date,payment_method,reference,notes").order("id",{ascending:false}).limit(100)
+ db.from("cz_payments").select("id,order_id,amount,tip_amount,payment_date,payment_method,reference,notes").order("id",{ascending:false}).limit(100)
  ]);
  if(token!==epoch)return;
  if(customers.error||orders.error||items.error||deliveries.error||payments.error)throw (customers.error||orders.error||items.error||deliveries.error||payments.error);
@@ -346,7 +348,7 @@ async function loadCommercial(token){
  }));
  if(token!==epoch)return;
  $("payment-order").replaceChildren(new Option(paymentCandidates.some(Boolean)?"Selecionar encomenda":"Sem encomendas com saldo confirmado",""),...paymentCandidates.filter(Boolean));
- $("payments").replaceChildren(...payments.data.map(p=>{const label=[orderReference(p.order_id),fmt(p.amount)+" €",datePT(p.payment_date),p.payment_method,p.reference,p.notes].filter(Boolean).join(" · ");const row=el("div",null,"movement record-row");row.append(el("span",label),orderBadges(orders.data.find(o=>String(o.id)===String(p.order_id))),deleteButton("payment",p.id,label));return row;}));
+ $("payments").replaceChildren(...payments.data.map(p=>{const label=[orderReference(p.order_id),paymentLabel(p),datePT(p.payment_date),p.payment_method,p.reference,p.notes].filter(Boolean).join(" · ");const row=el("div",null,"movement record-row");row.append(el("span",label),orderBadges(orders.data.find(o=>String(o.id)===String(p.order_id))),deleteButton("payment",p.id,label));return row;}));
  if(!payments.data.length)$("payments").textContent="Ainda não existem pagamentos.";
  renderDaily(orders.data,items.data,payments.data,deliveries.data,names);
  const summary=$("commercial-summary");
@@ -356,7 +358,7 @@ async function loadCommercial(token){
  else for(const o of orders.data){
  const total=items.data.filter(i=>String(i.order_id)===String(o.id)).reduce((sum,i)=>sum+Math.round(Number(i.unit_price)*100)*Number(i.quantity),0);
  const paid=payments.data.filter(p=>String(p.order_id)===String(o.id)).reduce((sum,p)=>sum+Math.round(Number(p.amount)*100),0);
- const card=el("div",null,"summary-card");card.append(el("strong",orderReference(o)+" · "+(names.get(String(o.customer_id))||"Cliente "+o.customer_id)),el("p",({pending:"Pendente",confirmed:"Confirmada",in_production:"Em produção",ready:"Pronta para entrega",delivered:"Entregue",cancelled:"Cancelada"}[o.status]||o.status)));const metrics=el("div",null,"summary-values");for(const [label,value] of [["Artigos",total],["Recebido",paid],["Saldo",total-paid]]){const cell=el("div");cell.append(el("span",label),el("strong",fmt(value/100)+" €"));metrics.append(cell);}card.append(orderBadges(o),metrics);summary.append(card);
+ const card=el("div",null,"summary-card");card.append(el("strong",orderReference(o)+" · "+(names.get(String(o.customer_id))||"Cliente "+o.customer_id)),el("p",({pending:"Pendente",confirmed:"Confirmada",in_production:"Em produção",ready:"Pronta para entrega",delivered:"Entregue",cancelled:"Cancelada"}[o.status]||o.status)));const metrics=el("div",null,"summary-values");for(const [label,value] of [["Artigos",total],["Pagamento",paid],["Gorjetas",payments.data.filter(p=>String(p.order_id)===String(o.id)).reduce((n,p)=>n+tipCents(p),0)],["Total recebido",paid+payments.data.filter(p=>String(p.order_id)===String(o.id)).reduce((n,p)=>n+tipCents(p),0)],["Saldo",total-paid]]){const cell=el("div");cell.append(el("span",label),el("strong",fmt(value/100)+" €"));metrics.append(cell);}card.append(orderBadges(o),metrics);summary.append(card);
  }
  if(!customers.data.length)$("customers").textContent="Ainda não existem clientes.";
  if(!orders.data.length)$("orders").textContent="Ainda não existem encomendas.";
@@ -577,7 +579,7 @@ $("payment-order").onchange=async()=>{
  paymentDetails=null;paymentBox.hidden=!id;amountInput.value="";amountInput.removeAttribute("max");paymentBox.textContent=id?"A consultar valores…":"Seleciona uma encomenda.";
  if(!id)return;
  try{
- const [items,payments]=await Promise.all([db.from("cz_order_items").select("item_name,quantity,unit_price").eq("order_id",id).limit(1000),db.from("cz_payments").select("amount,payment_date,payment_method").eq("order_id",id).limit(1000)]);
+ const [items,payments]=await Promise.all([db.from("cz_order_items").select("item_name,quantity,unit_price").eq("order_id",id).limit(1000),db.from("cz_payments").select("amount,tip_amount,payment_date,payment_method").eq("order_id",id).limit(1000)]);
  if(seq!==paymentSequence||token!==epoch)return;
  if(items.error||payments.error||items.data.length>=1000||payments.data.length>=1000)throw Error("Não foi possível confirmar os valores completos.");
  const total=items.data.reduce((n,i)=>n+Math.round(Number(i.unit_price)*100)*Number(i.quantity),0);
@@ -585,8 +587,8 @@ $("payment-order").onchange=async()=>{
  const balance=Math.max(0,total-paid);
  paymentDetails={id,balance};
  paymentBox.replaceChildren(el("strong","Artigos da encomenda"),...items.data.map(i=>el("p",i.quantity+" × "+i.item_name+" · "+fmt(i.unit_price)+" € / un. · "+fmt(Math.round(Number(i.unit_price)*100)*Number(i.quantity)/100)+" €")));
- paymentBox.append(el("p","Total: "+fmt(total/100)+" €"),el("p","Recebido: "+fmt(paid/100)+" €"),el("strong","Por receber: "+fmt(balance/100)+" €"));
- for(const p of payments.data)paymentBox.append(el("p",datePT(p.payment_date)+" · "+fmt(p.amount)+" € · "+(p.payment_method||"")));
+ paymentBox.append(el("p","Total: "+fmt(total/100)+" €"),el("p","Pagamento: "+fmt(paid/100)+" €"),el("p","Gorjetas: "+fmt(payments.data.reduce((n,p)=>n+tipCents(p),0)/100)+" €"),el("p","Total recebido: "+fmt((paid+payments.data.reduce((n,p)=>n+tipCents(p),0))/100)+" €"),el("strong","Por receber: "+fmt(balance/100)+" €"));
+ for(const p of payments.data)paymentBox.append(el("p",datePT(p.payment_date)+" · "+paymentLabel(p)+" · "+(p.payment_method||"")));
  const settle=el("button","Liquidar total");settle.type="button";settle.disabled=balance<=0;settle.onclick=()=>{amountInput.value=(balance/100).toFixed(2);renderPaymentBalance();};paymentBox.append(settle);
  const preview=el("p","");preview.id="payment-balance-preview";paymentBox.append(preview);renderPaymentBalance();
  }catch(e){if(seq===paymentSequence&&token===epoch)paymentBox.textContent=e.message;}
