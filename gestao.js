@@ -357,6 +357,7 @@ $("order-edit").onchange=()=>{
  if(![...$("order-customer").options].some(x=>x.value===String(o.customer_id)))$("order-customer").append(new Option("Cliente "+o.customer_id,String(o.customer_id)));
  form.elements.namedItem("customer").value=String(o.customer_id);
  form.elements.namedItem("due_date").value=o.due_date||"";
+ form.elements.namedItem("due_date").dispatchEvent(new Event("input"));
  form.elements.namedItem("notes").value=o.notes||"";
 };
 $("item-edit").onchange=()=>{
@@ -394,7 +395,7 @@ function persistDraft(){
 function restoreDraft(){
  const key=draftKey();if(!key)return;
  try{const d=JSON.parse(sessionStorage.getItem(key)||"null");if(!d||!Array.isArray(d.lines)||!d.lines.length)return;
- const f=$("new-order").elements;$("order-customer").value=d.customer;f.namedItem("due_date").value=d.due||"";f.namedItem("notes").value=d.notes||"";
+ const f=$("new-order").elements;$("order-customer").value=d.customer;f.namedItem("due_date").value=d.due||"";f.namedItem("due_date").dispatchEvent(new Event("input"));f.namedItem("notes").value=d.notes||"";
  $("complete-lines").replaceChildren();for(const line of d.lines.slice(0,100)){addCompleteLine();const row=$("complete-lines").lastElementChild;for(const k of ["catalog","item_name","color_name","material_name","quantity","unit_price","customization"]){const x=row.querySelector('[data-field="'+k+'"]');if(x.tagName==="SELECT"&&line[k]&&![...x.options].some(o=>o.value===line[k]))x.add(new Option(line[k],line[k]));x.value=line[k]??"";if(k==="color_name")x.onchange();}}
  completeRequest=d.request||null;completeTotal();showOrderStep(0);
  if(completeRequest)$("new-order").querySelector(".form-feedback").textContent="Tentativa anterior por confirmar. Repete a gravação com os mesmos dados.";
