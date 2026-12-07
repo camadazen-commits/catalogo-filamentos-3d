@@ -411,10 +411,22 @@ $("#print-preview-button")?.addEventListener("click",showPrintPreview);
 $("#print-existing-photos")?.addEventListener("change",event=>{if(event.target.classList.contains("remove-print-photo")){refreshPhotoChoices();$("#print-preview").hidden=true;}});
 
 
+function printDefaultOptions(select, values, selected=""){
+  const choices=[...new Set(values.filter(Boolean))].sort((a,b)=>a.localeCompare(b,"pt-PT"));
+  select.replaceChildren(new Option("Sem predefinição",""),...choices.map(v=>new Option(v,v)));
+  if(selected&&!choices.includes(selected))select.add(new Option(selected+" (anterior)",selected));
+  select.value=selected;
+}
+function refreshPrintDefaults(color="",material=""){
+  printDefaultOptions($("#print-default-color"),adminFilaments.map(f=>f.color_name),color);
+  printDefaultOptions($("#print-default-material"),adminFilaments.filter(f=>color&&f.color_name===color).map(f=>f.materials?.name),material);
+}
+$("#print-default-color")?.addEventListener("change",()=>refreshPrintDefaults($("#print-default-color").value));
 function resetPrintEditor(){
   editingPrintId=null;editingPrintPhotos=[];editingPrintMaterialIds=[];selectedCoverKey=null;
   clearPreviewUrls();$("#print-preview").hidden=true;
   $("#print-form").reset();
+  refreshPrintDefaults();
   $("#print-form-heading").textContent="Adicionar impressão";
   $("#print-save-button").textContent="Guardar impressão";
   $("#print-cancel-edit").hidden=true;
@@ -436,8 +448,7 @@ async function startPrintEdit(item){
   $("#print-description").value=item.description||"";
   $("#print-useful-info").value=item.useful_info||"";
   $("#print-observations").value=item.observations||"";
-  $("#print-default-color").value=item.default_color||"";
-  $("#print-default-material").value=item.default_material||"";
+  refreshPrintDefaults(item.default_color||"",item.default_material||"");
   $("#print-publish").checked=!!item.is_public;
   $("#print-material-options").querySelectorAll('input[type="checkbox"]').forEach(input=>input.checked=editingPrintMaterialIds.includes(Number(input.value)));
   const holder=$("#print-existing-photos");holder.replaceChildren();
@@ -470,6 +481,7 @@ async function loadAdminPrints() {
   if(pe){list.textContent="Não foi possível carregar as impressões: "+pe.message;return;}
   if(me){list.textContent="Não foi possível carregar os materiais: "+me.message;return;}
   adminPrints=prints||[];printMaterials=materials||[];
+  refreshPrintDefaults($("#print-default-color").value,$("#print-default-material").value);
   const choices=$("#print-material-options");choices.replaceChildren();
   if(!printMaterials.length)choices.textContent="Ainda não existem materiais cadastrados.";
   printMaterials.forEach(material=>{const label=document.createElement("label");label.className="material-option";const check=document.createElement("input");check.type="checkbox";check.value=material.id;const span=document.createElement("span");span.textContent=material.name;label.append(check,span);choices.append(label);});
@@ -531,6 +543,10 @@ $("#print-form")?.addEventListener("submit",async event=>{
     const removedIds=wasEditing?[...$("#print-existing-photos").querySelectorAll(".remove-print-photo:checked")].map(input=>input.value):[];
     const keptPhotos=wasEditing?editingPrintPhotos.filter(photo=>!removedIds.includes(String(photo.id))):[];
     if(keptPhotos.length+files.length>4)throw new Error("Podes ter no máximo 4 fotografias. Assinala as antigas que pretendes remover.");
+    const defaultColor=$("#print-default-color").value,defaultMaterial=$("#print-default-material").value;
+    const previous=adminPrints.find(p=>String(p.id)===String(printId));
+    const unchanged=wasEditing&&defaultColor===(previous?.default_color||"")&&defaultMaterial===(previous?.default_material||"");
+    if(!unchanged&&defaultMaterial&&!adminFilaments.some(f=>f.color_name===defaultColor&&f.materials?.name===defaultMaterial))throw new Error("Seleciona uma combinação válida de cor e material.");
     const payload={
       name,price,description:$("#print-description").value.trim()||null,
       useful_info:$("#print-useful-info").value.trim()||null,
