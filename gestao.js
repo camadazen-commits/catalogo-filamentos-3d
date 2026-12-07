@@ -67,13 +67,38 @@ function prepareDates(){
  for(const x of document.querySelectorAll('#operations input[type="date"]')){
   x.min="2000-01-01";x.max="2100-12-31";x.lang="pt-PT";
   if(x.name!=="due_date"){x.defaultValue=today;if(!x.value)x.value=today;}
-  if(!x.nextElementSibling?.classList.contains("date-format-preview")){
-   const hint=document.createElement("small");hint.className="date-format-preview";hint.setAttribute("aria-live","polite");x.after(hint);
-   const sync=()=>{hint.textContent=x.value?datePT(x.value):"DD/MM/AAAA";};
-   x.addEventListener("input",sync);x.addEventListener("change",sync);
-   x.form?.addEventListener("reset",()=>queueMicrotask(sync));
+  if(x.dataset.calendar){x.dispatchEvent(new Event("input"));continue;}
+  x.dataset.calendar="1";
+  const wrap=el("div",null,"cz-calendar-wrap"),field=document.createElement("input"),trigger=el("button","Calendário"),panel=el("div",null,"cz-calendar-panel");
+  field.type="text";field.placeholder="DD/MM/AAAA";field.inputMode="numeric";field.autocomplete="off";field.setAttribute("aria-label","Data DD/MM/AAAA");
+  trigger.type="button";trigger.setAttribute("aria-expanded","false");panel.hidden=true;
+  x.after(wrap);wrap.append(field,trigger,panel);x.classList.add("cz-date-native");x.tabIndex=-1;
+  let year,month;
+  const sync=()=>{field.value=x.value?datePT(x.value):"";field.setCustomValidity("");};
+  const close=()=>{panel.hidden=true;trigger.setAttribute("aria-expanded","false");};
+  const choose=v=>{x.value=v;sync();x.dispatchEvent(new Event("input",{bubbles:true}));x.dispatchEvent(new Event("change",{bubbles:true}));close();trigger.focus();};
+  const parse=()=>{const v=field.value.trim(),m=/^(\d{2})\/(\d{2})\/(\d{4})$/.exec(v);const iso=m?m[3]+"-"+m[2]+"-"+m[1]:"";const d=iso?new Date(iso+"T12:00:00"):null;const valid=!!d&&!isNaN(d)&&d.getFullYear()===Number(m[3])&&d.getMonth()+1===Number(m[2])&&d.getDate()===Number(m[1])&&iso>=x.min&&iso<=x.max;
+   x.value=valid?iso:"";field.setCustomValidity(valid||(!v&&!x.required)?"":"Introduz uma data válida no formato DD/MM/AAAA.");};
+  field.required=x.required;field.addEventListener("input",parse);field.addEventListener("change",()=>{parse();if(!field.validationMessage)x.dispatchEvent(new Event("change",{bubbles:true}));});
+  x.addEventListener("input",sync);x.addEventListener("change",sync);x.form?.addEventListener("reset",()=>queueMicrotask(()=>{sync();close();}));
+  x.addEventListener("invalid",()=>{field.focus();});
+  function draw(){
+   panel.replaceChildren();const nav=el("div",null,"cz-calendar-nav"),prev=el("button","‹"),next=el("button","›"),ms=document.createElement("select"),ys=document.createElement("select");
+   ms.setAttribute("aria-label","Mês");ys.setAttribute("aria-label","Ano");
+   for(let i=0;i<12;i++)ms.add(new Option(new Date(2026,i,1).toLocaleDateString("pt-PT",{month:"long"}),String(i)));
+   for(let i=2000;i<=2100;i++)ys.add(new Option(String(i),String(i)));
+   ms.value=String(month);ys.value=String(year);ms.onchange=()=>{month=Number(ms.value);draw();};ys.onchange=()=>{year=Number(ys.value);draw();};
+   const move=n=>{const d=new Date(year,month+n,1);year=d.getFullYear();month=d.getMonth();draw();};
+   prev.type=next.type="button";prev.disabled=year===2000&&month===0;next.disabled=year===2100&&month===11;prev.onclick=()=>move(-1);next.onclick=()=>move(1);nav.append(prev,ms,ys,next);panel.append(nav);
+   const grid=el("div",null,"cz-calendar-grid");for(const day of ["Seg","Ter","Qua","Qui","Sex","Sáb","Dom"])grid.append(el("span",day));
+   const offset=(new Date(year,month,1).getDay()+6)%7;for(let i=0;i<offset;i++)grid.append(el("span",""));
+   for(let i=1;i<=new Date(year,month+1,0).getDate();i++){const iso=[year,String(month+1).padStart(2,"0"),String(i).padStart(2,"0")].join("-"),b=el("button",String(i));b.type="button";b.setAttribute("aria-label",datePT(iso));b.setAttribute("aria-pressed",String(x.value===iso));b.onclick=()=>choose(iso);grid.append(b);}
+   panel.append(grid);const now=el("button","Hoje");now.type="button";now.onclick=()=>choose(localDateKey());panel.append(now);
+   if(!x.required){const clear=el("button","Limpar");clear.type="button";clear.onclick=()=>choose("");panel.append(clear);}
   }
-  x.nextElementSibling.textContent=x.value?datePT(x.value):"DD/MM/AAAA";
+  trigger.onclick=()=>{if(!panel.hidden){close();return;}const d=new Date((x.value||localDateKey())+"T12:00:00");year=d.getFullYear();month=d.getMonth();draw();panel.hidden=false;trigger.setAttribute("aria-expanded","true");};
+  document.addEventListener("click",e=>{if(!wrap.contains(e.target))close();});wrap.addEventListener("keydown",e=>{if(e.key==="Escape"){close();trigger.focus();}});
+  sync();
  }
 }
 
