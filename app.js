@@ -436,6 +436,8 @@ async function startPrintEdit(item){
   $("#print-description").value=item.description||"";
   $("#print-useful-info").value=item.useful_info||"";
   $("#print-observations").value=item.observations||"";
+  $("#print-default-color").value=item.default_color||"";
+  $("#print-default-material").value=item.default_material||"";
   $("#print-publish").checked=!!item.is_public;
   $("#print-material-options").querySelectorAll('input[type="checkbox"]').forEach(input=>input.checked=editingPrintMaterialIds.includes(Number(input.value)));
   const holder=$("#print-existing-photos");holder.replaceChildren();
@@ -462,7 +464,7 @@ async function loadAdminPrints() {
   const list=$("#admin-print-list");if(!list)return;
   list.textContent="A carregar impressões…";
   const [{data:prints,error:pe},{data:materials,error:me}]=await Promise.all([
-    client.from("prints").select("id,name,description,photo_url,price,useful_info,observations,is_public").order("created_at",{ascending:false}),
+    client.from("prints").select("id,name,description,photo_url,price,useful_info,observations,default_color,default_material,is_public").order("created_at",{ascending:false}),
     client.from("materials").select("id,name").order("name")
   ]);
   if(pe){list.textContent="Não foi possível carregar as impressões: "+pe.message;return;}
@@ -533,6 +535,8 @@ $("#print-form")?.addEventListener("submit",async event=>{
       name,price,description:$("#print-description").value.trim()||null,
       useful_info:$("#print-useful-info").value.trim()||null,
       observations:$("#print-observations").value.trim()||null,
+      default_color:$("#print-default-color").value.trim()||null,
+      default_material:$("#print-default-material").value.trim()||null,
       is_public:$("#print-publish").checked
     };
     let id=printId;
