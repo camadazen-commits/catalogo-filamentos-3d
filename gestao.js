@@ -294,17 +294,22 @@ function selectValues(id,values,selected=""){
 }
 function allowedColors(id){const item=catalogItems.find(i=>String(i.id)===String(id));return catalogColors.filter(c=>!item||item.materials.includes(c.material));}
 function visualColors(select,rows){
- let panel=select.parentElement.querySelector(".cz-color-preview");
- if(!panel){panel=el("div",null,"cz-color-preview");select.after(panel);}
- panel.replaceChildren();
+ let menu=select.parentElement.querySelector(".cz-color-menu");
+ if(!menu){menu=el("details",null,"cz-color-menu");select.after(menu);}
+ menu.replaceChildren();
+ const summary=el("summary",null,"cz-color-summary"),panel=el("div",null,"cz-color-preview");
+ const sample=c=>{const swatch=el("span",null,"cz-color-swatch");if(/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(c?.color_reference||""))swatch.style.backgroundColor=c.color_reference;return swatch;};
+ const selected=rows.filter(c=>c.color_name===select.value);
+ if(selected.length===1)summary.append(sample(selected[0]));
+ summary.append(el("span",select.value||(rows.length?"Escolher cor":"Escolhe primeiro o material")));
+ menu.append(summary,panel);menu.open=false;
  for(const c of rows){
  const tile=el("button",null,"cz-color-choice");tile.type="button";tile.setAttribute("aria-pressed",String(c.color_name===select.value));
- const swatch=el("span",null,"cz-color-swatch");
- if(/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(c.color_reference||""))swatch.style.backgroundColor=c.color_reference;
- if(c.photo_url&&/^https:\/\//i.test(c.photo_url)){const img=el("img");img.src=c.photo_url;img.alt="";img.loading="lazy";img.onerror=()=>img.replaceWith(swatch);tile.append(img);}else tile.append(swatch);
- tile.append(el("span",[c.color_name,c.brand].filter(Boolean).join(" · ")));
- tile.onclick=()=>{select.value=c.color_name;select.dispatchEvent(new Event("change",{bubbles:true}));select.dispatchEvent(new Event("input",{bubbles:true}));};panel.append(tile);
+ tile.append(sample(c),el("span",[c.color_name,c.brand].filter(Boolean).join(" · ")));
+ tile.onclick=()=>{select.value=c.color_name;select.dispatchEvent(new Event("change",{bubbles:true}));select.dispatchEvent(new Event("input",{bubbles:true}));menu.open=false;menu.querySelector("summary").focus();};panel.append(tile);
  }
+ if(!rows.length)panel.append(el("p","Sem cores disponíveis para esta seleção."));
+ select.classList.add("cz-color-native");
 }
 function updateMaterials(selected="",color=""){const rows=allowedColors($("catalog-item").value);selectValues("catalog-material",rows.map(c=>c.material),selected);const filtered=rows.filter(c=>c.material===$("catalog-material").value);selectValues("catalog-color",filtered.map(c=>c.color_name),color);visualColors($("catalog-color"),filtered);}
 $("catalog-material").onchange=()=>updateMaterials($("catalog-material").value);
