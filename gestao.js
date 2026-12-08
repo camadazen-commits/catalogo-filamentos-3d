@@ -307,6 +307,7 @@ function visualColors(select,rows){
  if(selected.length===1)summary.append(sample(selected[0]));
  summary.append(el("span",(selected.length===1?[selected[0].color_name,selected[0].brand].filter(Boolean).join(" · "):select.value)||(rows.length?"Escolher cor":"Escolhe primeiro o material")));
  menu.append(summary,panel);menu.open=false;
+ const clear=el("button","A combinar","cz-color-choice");clear.type="button";clear.onclick=()=>{select.czHistorical=null;select.value="";select.dataset.filamentId="";select.dispatchEvent(new Event("change",{bubbles:true}));};panel.append(clear);
  for(const c of rows){
  const tile=el("button",null,"cz-color-choice");tile.type="button";tile.setAttribute("aria-pressed",String(String(c.id)===select.dataset.filamentId&&c.color_name===select.value));
  tile.append(sample(c),el("span",[c.color_name,c.brand].filter(Boolean).join(" · ")));
@@ -521,9 +522,10 @@ async function saveComplete(e,customer_id,f){
  e.preventDefault();const status=e.currentTarget.querySelector(".form-feedback");
  if(readOnly){status.textContent="Modo de teste local: nenhuma alteração enviada.";return;}
  if(commercialBusy||!authorizedUser||$("operations").hidden)return;
- const items=[...$("complete-lines").children].map(row=>{const get=k=>row.querySelector('[data-field="'+k+'"]').value.trim();return {filament_id:row.querySelector('[data-field="color_name"]').dataset.filamentId||null,item_name:get("item_name"),quantity:Number(get("quantity")),unit_price:Number(get("unit_price")),material_name:get("material_name")||null,color_name:get("color_name")||null,customization:get("customization")||null};});
+ const items=[...$("complete-lines").children].map(row=>{const get=k=>row.querySelector('[data-field="'+k+'"]').value.trim();const fid=row.querySelector('[data-field="color_name"]').dataset.filamentId;return {item_name:get("item_name"),quantity:Number(get("quantity")),unit_price:Number(get("unit_price")),material_name:get("material_name")||null,color_name:get("color_name")||null,customization:get("customization")||null,...(fid?{filament_id:fid}:{})};});
  if(!items.length||items.some(i=>!i.item_name||!Number.isInteger(i.quantity)||i.quantity<1||!Number.isFinite(i.unit_price)||i.unit_price<0)){status.textContent="Verifica os artigos.";return;}
  const payload={p_customer_id:customer_id,p_items:items,p_due_date:f.get("due_date")||null,p_notes:String(f.get("notes")||"").trim()||null};
+ if(completeRequest){try{const prior=JSON.parse(completeRequest.signature);if(prior.p_items.every(i=>!Object.hasOwn(i,"filament_id"))){const legacy={...payload,p_items:items.map(({filament_id,...i})=>i)};if(JSON.stringify(legacy)===completeRequest.signature)payload.p_items=legacy.p_items;}}catch{}}
  const signature=JSON.stringify(payload);if(completeRequest&&completeRequest.signature!==signature){status.textContent="Existe uma tentativa anterior por confirmar. Repõe os dados originais e repete, ou verifica a lista de encomendas antes de atualizar a página.";return;}
  completeRequest??={signature,id:crypto.randomUUID()};
  const token=epoch,user=authorizedUser;commercialBusy=true;const controls=[...$("new-order").querySelectorAll("input,select,textarea,button")];controls.forEach(b=>b.disabled=true);
