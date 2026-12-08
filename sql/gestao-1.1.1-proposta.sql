@@ -110,4 +110,22 @@ BEGIN
     RETURN v_order;
 END;
 $function$;
+CREATE OR REPLACE FUNCTION public.cz_guard_item_filament()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path TO '' AS $guard$
+BEGIN
+ IF TG_OP = 'UPDATE' THEN
+   IF ROW(NEW.filament_id,NEW.material_name,NEW.color_name) IS NOT DISTINCT FROM ROW(OLD.filament_id,OLD.material_name,OLD.color_name) THEN RETURN NEW; END IF;
+ END IF;
+ IF NEW.filament_id IS NULL THEN RETURN NEW; END IF;
+ IF NOT EXISTS (SELECT 1 FROM public.filaments f JOIN public.materials m ON m.id=f.material_id
+ WHERE f.id=NEW.filament_id AND NOT f.is_archived
+ AND f.color_name IS NOT DISTINCT FROM NEW.color_name AND m.name IS NOT DISTINCT FROM NEW.material_name) THEN
+ RAISE EXCEPTION 'Filamento incompatível ou arquivado.';
+ END IF;
+ RETURN NEW;
+END;
+$guard$;
+REVOKE ALL ON FUNCTION public.cz_guard_item_filament() FROM PUBLIC, anon, authenticated;
+CREATE TRIGGER cz_guard_item_filament BEFORE INSERT OR UPDATE ON public.cz_order_items
+FOR EACH ROW EXECUTE FUNCTION public.cz_guard_item_filament();
 COMMIT;
