@@ -299,19 +299,21 @@ function visualColors(select,rows){
  menu.replaceChildren();
  const summary=el("summary",null,"cz-color-summary"),panel=el("div",null,"cz-color-preview");
  const sample=c=>{const swatch=el("span",null,"cz-color-swatch");if(/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(c?.color_reference||""))swatch.style.backgroundColor=c.color_reference;return swatch;};
- const selected=rows.filter(c=>c.color_name===select.value);
+ if(!rows.some(c=>String(c.id)===select.dataset.filamentId&&c.color_name===select.value))select.dataset.filamentId="";
+ const matches=rows.filter(c=>c.color_name===select.value);if(!select.dataset.filamentId&&matches.length===1)select.dataset.filamentId=String(matches[0].id);
+ const selected=rows.filter(c=>String(c.id)===select.dataset.filamentId&&c.color_name===select.value);
  if(selected.length===1)summary.append(sample(selected[0]));
- summary.append(el("span",select.value||(rows.length?"Escolher cor":"Escolhe primeiro o material")));
+ summary.append(el("span",(selected.length===1?[selected[0].color_name,selected[0].brand].filter(Boolean).join(" · "):select.value)||(rows.length?"Escolher cor":"Escolhe primeiro o material")));
  menu.append(summary,panel);menu.open=false;
  for(const c of rows){
- const tile=el("button",null,"cz-color-choice");tile.type="button";tile.setAttribute("aria-pressed",String(c.color_name===select.value));
+ const tile=el("button",null,"cz-color-choice");tile.type="button";tile.setAttribute("aria-pressed",String(String(c.id)===select.dataset.filamentId&&c.color_name===select.value));
  tile.append(sample(c),el("span",[c.color_name,c.brand].filter(Boolean).join(" · ")));
- tile.onclick=()=>{select.value=c.color_name;select.dispatchEvent(new Event("change",{bubbles:true}));select.dispatchEvent(new Event("input",{bubbles:true}));menu.open=false;menu.querySelector("summary").focus();};panel.append(tile);
+ tile.onclick=()=>{select.value=c.color_name;select.dataset.filamentId=String(c.id);select.dispatchEvent(new Event("change",{bubbles:true}));select.dispatchEvent(new Event("input",{bubbles:true}));menu.open=false;menu.querySelector("summary").focus();};panel.append(tile);
  }
  if(!rows.length)panel.append(el("p","Sem cores disponíveis para esta seleção."));
- select.classList.add("cz-color-native");
+ select.classList.add("cz-color-native");select.tabIndex=-1;
 }
-function updateMaterials(selected="",color=""){const rows=allowedColors($("catalog-item").value);selectValues("catalog-material",rows.map(c=>c.material),selected);const filtered=rows.filter(c=>c.material===$("catalog-material").value);selectValues("catalog-color",filtered.map(c=>c.color_name),color);visualColors($("catalog-color"),filtered);}
+function updateMaterials(selected="",color=""){$("catalog-color").dataset.filamentId="";const rows=allowedColors($("catalog-item").value);selectValues("catalog-material",rows.map(c=>c.material),selected);const filtered=rows.filter(c=>c.material===$("catalog-material").value);selectValues("catalog-color",filtered.map(c=>c.color_name),color);visualColors($("catalog-color"),filtered);}
 $("catalog-material").onchange=()=>updateMaterials($("catalog-material").value);
 $("catalog-color").onchange=()=>visualColors($("catalog-color"),allowedColors($("catalog-item").value).filter(c=>c.material===$("catalog-material").value));
 $("catalog-item").onchange=()=>{const item=catalogItems.find(i=>String(i.id)===$("catalog-item").value);const form=$("new-item");if(item){form.elements.namedItem("item_name").value=item.name;form.elements.namedItem("unit_price").value=item.price??"";}const rows=allowedColors($("catalog-item").value);const m=rows.some(c=>c.material===item?.default_material)?item.default_material:"";updateMaterials(m,rows.some(c=>c.material===m&&c.color_name===item?.default_color)?item.default_color:"");$("catalog-note").textContent=item?.price==null?"Indica o valor acordado.":"Preço de referência preenchido; podes ajustá-lo.";};
@@ -320,9 +322,9 @@ async function loadCatalogOptions(token){
  if(demo){
  prints={data:[{id:10,name:"Artigo de teste",price:12.5,default_color:"Branco",default_material:"PLA"}]};
  materials={data:[{print_id:10,material_name:"PLA"},{print_id:10,material_name:"PETG"}]};
- filaments={data:[{color_name:"Branco",material:"PLA",color_reference:"#ffffff"},{color_name:"Branco",material:"PETG",color_reference:"#eeeeee"},{color_name:"Preto",material:"PLA",color_reference:"#222222"}]};
+ filaments={data:[{id:1,color_name:"Branco",material:"PLA",color_reference:"#ffffff"},{id:2,color_name:"Branco",material:"PETG",color_reference:"#eeeeee"},{id:3,color_name:"Preto",material:"PLA",color_reference:"#222222"}]};
  }else{
- [prints,filaments,materials]=await Promise.all([db.from("catalog_prints").select("id,name,price,default_color,default_material").order("name"),db.from("catalog_filaments").select("material,color_name,color_reference,photo_url,brand,available").eq("available",true).order("color_name"),db.from("catalog_print_materials").select("print_id,material_name")]);
+ [prints,filaments,materials]=await Promise.all([db.from("catalog_prints").select("id,name,price,default_color,default_material").order("name"),db.from("catalog_filaments").select("id,material,color_name,color_reference,photo_url,brand,available").eq("available",true).order("color_name"),db.from("catalog_print_materials").select("print_id,material_name")]);
  }
  if(token!==epoch)return;
  catalogItems=(prints.data||[]).map(i=>({...i,materials:(materials.data||[]).filter(m=>String(m.print_id)===String(i.id)).map(m=>m.material_name)}));catalogColors=filaments.data||[];
@@ -501,7 +503,7 @@ function addCompleteLine(){
  const catalog=field("Artigo do catálogo","catalog","select"),name=field("Descrição","item_name"),color=field("Cor","color_name","select"),material=field("Material","material_name","select"),qty=field("Quantidade","quantity"),price=field("Preço unitário (€)","unit_price"),notes=field("Personalização","customization");
  const options=(select,values)=>select.replaceChildren(new Option("Selecionar",""),...Array.from(new Set(values.filter(Boolean))).sort().map(v=>new Option(v,v)));
  catalog.replaceChildren(new Option("Artigo personalizado",""),...catalogItems.map(i=>new Option(i.name,String(i.id))));
- const refresh=(m="",c="")=>{const rows=allowedColors(catalog.value);options(material,rows.map(x=>x.material));if([...material.options].some(o=>o.value===m))material.value=m;options(color,rows.filter(x=>x.material===material.value).map(x=>x.color_name));if([...color.options].some(o=>o.value===c))color.value=c;visualColors(color,rows.filter(x=>x.material===material.value));};
+ const refresh=(m="",c="")=>{color.dataset.filamentId="";const rows=allowedColors(catalog.value);options(material,rows.map(x=>x.material));if([...material.options].some(o=>o.value===m))material.value=m;options(color,rows.filter(x=>x.material===material.value).map(x=>x.color_name));if([...color.options].some(o=>o.value===c))color.value=c;visualColors(color,rows.filter(x=>x.material===material.value));};
  color.parentElement.before(material.parentElement);
  refresh();material.onchange=()=>refresh(material.value);color.onchange=()=>visualColors(color,allowedColors(catalog.value).filter(x=>x.material===material.value));
  catalog.onchange=()=>{const i=catalogItems.find(x=>String(x.id)===catalog.value);if(i){name.value=i.name;price.value=i.price??"";}refresh(i?.default_material||"",i?.default_color||"");completeTotal();};
