@@ -94,3 +94,8 @@ button.danger-action{color:#ffb5b5;border:1px solid #a52c32;background:#321719}b
 .cz-status.state-ready,.cz-status.state-paid{background:#24643b;color:#fff;}
 .cz-status.state-cancelled,.cz-status.state-unpaid{background:#8c3030;color:#fff;}
 .cz-status.state-delivered,.cz-status.state-unknown{background:#555;color:#fff;}
+
+.cz-color-preview{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:6px;margin-top:8px}
+#operations form .cz-color-choice{grid-column:auto;justify-self:stretch;display:flex;align-items:center;gap:6px;padding:6px;background:#252a30;color:#fff;border:1px solid #737b85;border-radius:7px;text-align:left;font-size:.85rem;overflow-wrap:anywhere}
+#operations form .cz-color-choice[aria-pressed="true"]{border:2px solid #65c78a;background:#234b35}
+.cz-color-swatch,.cz-color-choice img{display:block;width:34px;height:34px;flex:0 0 34px;border:1px solid #888;border-radius:5px;object-fit:cover}
