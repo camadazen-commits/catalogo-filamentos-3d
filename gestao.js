@@ -297,12 +297,13 @@ function visualColors(select,rows){
  let panel=select.parentElement.querySelector(".cz-color-preview");
  if(!panel){panel=el("div",null,"cz-color-preview");select.after(panel);}
  panel.replaceChildren();
- for(const c of rows.filter(c=>c.color_name===select.value)){
- const tile=el("span");tile.style.cssText="display:inline-flex;align-items:center;gap:6px;margin:4px 8px 4px 0";
- const swatch=el("span");swatch.style.cssText="display:inline-block;width:36px;height:36px;border:1px solid #888;border-radius:6px";
+ for(const c of rows){
+ const tile=el("button",null,"cz-color-choice");tile.type="button";tile.setAttribute("aria-pressed",String(c.color_name===select.value));
+ const swatch=el("span",null,"cz-color-swatch");
  if(/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(c.color_reference||""))swatch.style.backgroundColor=c.color_reference;
- if(c.photo_url&&/^https:\/\//i.test(c.photo_url)){const img=el("img");img.src=c.photo_url;img.alt=c.color_name;img.style.cssText="width:36px;height:36px;object-fit:cover;border-radius:6px";tile.append(img);}else tile.append(swatch);
- tile.append(document.createTextNode([c.color_name,c.brand].filter(Boolean).join(" · ")));panel.append(tile);
+ if(c.photo_url&&/^https:\/\//i.test(c.photo_url)){const img=el("img");img.src=c.photo_url;img.alt="";img.loading="lazy";img.onerror=()=>img.replaceWith(swatch);tile.append(img);}else tile.append(swatch);
+ tile.append(el("span",[c.color_name,c.brand].filter(Boolean).join(" · ")));
+ tile.onclick=()=>{select.value=c.color_name;select.dispatchEvent(new Event("change",{bubbles:true}));select.dispatchEvent(new Event("input",{bubbles:true}));};panel.append(tile);
  }
 }
 function updateMaterials(selected="",color=""){const rows=allowedColors($("catalog-item").value);selectValues("catalog-material",rows.map(c=>c.material),selected);const filtered=rows.filter(c=>c.material===$("catalog-material").value);selectValues("catalog-color",filtered.map(c=>c.color_name),color);visualColors($("catalog-color"),filtered);}
@@ -496,7 +497,7 @@ function addCompleteLine(){
  const options=(select,values)=>select.replaceChildren(new Option("Selecionar",""),...Array.from(new Set(values.filter(Boolean))).sort().map(v=>new Option(v,v)));
  catalog.replaceChildren(new Option("Artigo personalizado",""),...catalogItems.map(i=>new Option(i.name,String(i.id))));
  const refresh=(m="",c="")=>{const rows=allowedColors(catalog.value);options(material,rows.map(x=>x.material));if([...material.options].some(o=>o.value===m))material.value=m;options(color,rows.filter(x=>x.material===material.value).map(x=>x.color_name));if([...color.options].some(o=>o.value===c))color.value=c;visualColors(color,rows.filter(x=>x.material===material.value));};
- material.parentElement.before(color.parentElement);color.parentElement.before(material.parentElement);
+ color.parentElement.before(material.parentElement);
  refresh();material.onchange=()=>refresh(material.value);color.onchange=()=>visualColors(color,allowedColors(catalog.value).filter(x=>x.material===material.value));
  catalog.onchange=()=>{const i=catalogItems.find(x=>String(x.id)===catalog.value);if(i){name.value=i.name;price.value=i.price??"";}refresh(i?.default_material||"",i?.default_color||"");completeTotal();};
  name.required=true;qty.type="number";qty.min="1";qty.step="1";qty.defaultValue="1";qty.value="1";qty.required=true;price.type="number";price.min="0";price.step="0.01";price.required=true;
