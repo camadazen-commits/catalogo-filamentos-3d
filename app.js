@@ -517,19 +517,27 @@ function open3dDraft(item){
   if(!catalogDemo)return;
   const dialog=document.createElement("dialog");
   const heading=document.createElement("h3");heading.textContent="Configuração 3D — "+item.name;
-  const note=document.createElement("p");note.textContent="Simulação local. Não guarda no Supabase nem publica modelos.";
-  const key="cz-3d-demo:"+String(item.id);
+  const note=document.createElement("p");note.textContent="Rascunho administrativo local neste navegador. Não publica nem envia ficheiros.";
+  const key="cz-3d-admin-demo:v1:"+String(item.id);
   const select=document.createElement("select");
   for(const [value,label] of [["off","Desativado"],["view","Apenas visualização"],["custom","Visualização e personalização"]]){
     const option=document.createElement("option");option.value=value;option.textContent=label;select.append(option);
   }
-  try{const saved=sessionStorage.getItem(key);if(["off","view","custom"].includes(saved))select.value=saved;}catch{}
-  const label=document.createElement("label");label.append("Modo do artigo ",select);
   const status=document.createElement("p");status.setAttribute("role","status");
+  const details=document.createElement("p");
+  let draft={version:1,articleId:String(item.id),mode:"off",config:null};
+  try{const saved=JSON.parse(localStorage.getItem(key)||"null");if(saved?.version===1&&saved.articleId===String(item.id)&&["off","view","custom"].includes(saved.mode))draft=saved;}catch{status.textContent="Não foi possível recuperar o rascunho.";}
+  select.value=draft.mode;
+  const refresh=()=>{details.textContent=draft.config?"Configuração JSON importada (ainda não validada com geometria).":"Sem configuração de peças importada.";};refresh();
+  const label=document.createElement("label");label.append("Modo do artigo ",select);
+  const input=document.createElement("input");input.type="file";input.accept=".json,application/json";
+  const importLabel=document.createElement("label");importLabel.append("Importar configuração administrativa JSON ",input);
+  input.onchange=async()=>{const file=input.files?.[0];if(!file)return;try{if(file.size>262144)throw Error();const config=JSON.parse(await file.text());if(!config||config.version!==1||!Array.isArray(config.parts)||config.parts.length>256)throw Error();draft.config=config;refresh();status.textContent="Configuração importada. Guarda o rascunho para a conservar.";}catch{status.textContent="Configuração inválida ou demasiado grande.";}finally{input.value="";}};
   const save=document.createElement("button");save.type="button";save.textContent="Guardar rascunho local";
-  save.onclick=()=>{try{sessionStorage.setItem(key,select.value);status.textContent="Rascunho guardado nesta sessão.";}catch{status.textContent="Não foi possível guardar o rascunho.";}};
+  save.onclick=()=>{try{draft.mode=select.value;localStorage.setItem(key,JSON.stringify(draft));status.textContent="Rascunho administrativo guardado neste navegador.";}catch{status.textContent="Não foi possível guardar o rascunho.";}};
+  const remove=document.createElement("button");remove.type="button";remove.textContent="Eliminar rascunho local";remove.onclick=()=>{try{localStorage.removeItem(key);draft={version:1,articleId:String(item.id),mode:"off",config:null};select.value="off";refresh();status.textContent="Rascunho eliminado.";}catch{status.textContent="Não foi possível eliminar o rascunho.";}};
   const close=document.createElement("button");close.type="button";close.textContent="Fechar";close.onclick=()=>dialog.close();
-  dialog.append(heading,note,label,save,close,status);document.body.append(dialog);
+  dialog.append(heading,note,label,importLabel,details,save,remove,close,status);document.body.append(dialog);
   dialog.addEventListener("close",()=>dialog.remove(),{once:true});dialog.showModal();
 }
 
