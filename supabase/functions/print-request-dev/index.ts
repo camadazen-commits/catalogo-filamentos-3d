@@ -208,7 +208,7 @@ const totalPriceText = unitPrice === null
     if (Object.hasOwn(data, "customization")) {
       const headers = {apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}`};
       const pubResponse = await fetch(`${supabaseUrl}/rest/v1/cz_3d_publications?print_id=eq.${printId}&active=eq.true&select=print_id,revision,mode,active,public_config`, {headers});
-      const catResponse = await fetch(`${supabaseUrl}/rest/v1/catalog_filaments?select=id,material,color_name,brand,available`, {headers});
+      const catResponse = await fetch(`${supabaseUrl}/rest/v1/cz_3d_catalog_filaments?select=id,material,color_name,brand,available`, {headers});
       if (!pubResponse.ok || !catResponse.ok) return reply({error:"Personalização temporariamente indisponível."},503);
       const pubs = await pubResponse.json();
       const catalog = await catResponse.json();
