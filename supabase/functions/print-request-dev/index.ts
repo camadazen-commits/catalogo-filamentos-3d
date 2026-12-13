@@ -37,7 +37,24 @@ Deno.serve(async (req) => {
 
     let data: Record<string, unknown>;
     try {
-      const parsed: unknown = await req.json();
+      const reader = req.body?.getReader();
+      if (!reader) return reply({error:"Pedido inválido."},400);
+      const chunks: Uint8Array[] = [];
+      let size = 0;
+      while (true) {
+        const {done,value} = await reader.read();
+        if (done) break;
+        size += value.byteLength;
+        if (size > 65536) {
+          await reader.cancel();
+          return reply({error:"Pedido demasiado grande."},413);
+        }
+        chunks.push(value);
+      }
+      const bytes = new Uint8Array(size);
+      let offset = 0;
+      for (const chunk of chunks) { bytes.set(chunk,offset); offset += chunk.byteLength; }
+      const parsed: unknown = JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(bytes));
       if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
         return reply({ error: "Pedido inválido." }, 400);
       }
