@@ -1,0 +1,19 @@
+name: Personalizador 3D validation
+on:
+  push:
+    branches: [feat/personalizador-3d-v0-6]
+  pull_request:
+    paths:
+      - 'supabase/functions/_shared/**'
+      - '.github/workflows/personalizador-3d-tests.yml'
+permissions:
+  contents: read
+jobs:
+  validation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node supabase/functions/_shared/validate-customization.test.mjs
