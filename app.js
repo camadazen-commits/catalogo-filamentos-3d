@@ -512,6 +512,27 @@ async function startPrintEdit(item){
   $("#print-form").scrollIntoView({behavior:"smooth",block:"start"});
 }
 $("#print-cancel-edit")?.addEventListener("click",()=>{resetPrintEditor();$("#print-message").textContent="Edição cancelada.";});
+// v0.6.2: local-only administrative draft, deliberately not published.
+function open3dDraft(item){
+  if(!catalogDemo)return;
+  const dialog=document.createElement("dialog");
+  const heading=document.createElement("h3");heading.textContent="Configuração 3D — "+item.name;
+  const note=document.createElement("p");note.textContent="Simulação local. Não guarda no Supabase nem publica modelos.";
+  const key="cz-3d-demo:"+String(item.id);
+  const select=document.createElement("select");
+  for(const [value,label] of [["off","Desativado"],["view","Apenas visualização"],["custom","Visualização e personalização"]]){
+    const option=document.createElement("option");option.value=value;option.textContent=label;select.append(option);
+  }
+  try{const saved=sessionStorage.getItem(key);if(["off","view","custom"].includes(saved))select.value=saved;}catch{}
+  const label=document.createElement("label");label.append("Modo do artigo ",select);
+  const status=document.createElement("p");status.setAttribute("role","status");
+  const save=document.createElement("button");save.type="button";save.textContent="Guardar rascunho local";
+  save.onclick=()=>{try{sessionStorage.setItem(key,select.value);status.textContent="Rascunho guardado nesta sessão.";}catch{status.textContent="Não foi possível guardar o rascunho.";}};
+  const close=document.createElement("button");close.type="button";close.textContent="Fechar";close.onclick=()=>dialog.close();
+  dialog.append(heading,note,label,save,close,status);document.body.append(dialog);
+  dialog.addEventListener("close",()=>dialog.remove(),{once:true});dialog.showModal();
+}
+
 async function loadAdminPrints() {
   const list=$("#admin-print-list");if(!list)return;
   list.textContent="A carregar impressões…";
@@ -536,6 +557,7 @@ async function loadAdminPrints() {
     const visibility=document.createElement("button");visibility.type="button";visibility.className="secondary-button";visibility.textContent=item.is_public?"Ocultar":"Publicar";visibility.addEventListener("click",()=>setPrintVisibility(item.id,!item.is_public));
     const remove=document.createElement("button");remove.type="button";remove.className="secondary-button delete-button";remove.textContent="Eliminar";remove.addEventListener("click",()=>deletePrint(item));
     const edit=document.createElement("button");edit.type="button";edit.className="secondary-button";edit.textContent="Editar";edit.addEventListener("click",()=>startPrintEdit(item));
+    if(catalogDemo){const config3d=document.createElement("button");config3d.type="button";config3d.className="secondary-button";config3d.textContent="Configuração 3D";config3d.addEventListener("click",()=>open3dDraft(item));actions.append(config3d);}
     actions.append(edit,visibility,remove);row.append(actions);list.append(row);
   });
 }
