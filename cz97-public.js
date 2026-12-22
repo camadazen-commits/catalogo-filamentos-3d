@@ -36,7 +36,7 @@ function renderChoiceSummary(container,choice,articleName){
   const caption=document.createElement('figcaption');caption.textContent='Pré-visualização do modelo montado';
   const thumbnail=choice.thumbnail;
   if(typeof thumbnail==='string'&&thumbnail.length<=600000&&/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(thumbnail)){
-    const img=document.createElement('img');img.className='cz-choice-thumbnail';img.alt='Modelo 3D de '+articleName+' com as cores confirmadas';img.width=320;img.height=240;img.src=thumbnail;
+    const img=document.createElement('img');img.className='cz-choice-thumbnail';img.alt='Modelo 3D de '+articleName+' com as cores confirmadas';img.width=640;img.height=480;img.src=thumbnail;
     img.onerror=()=>{img.remove();caption.textContent='Miniatura indisponível. As cores confirmadas estão na lista.';};
     figure.append(img);
   }else caption.textContent='Miniatura indisponível. As cores confirmadas estão na lista.';
