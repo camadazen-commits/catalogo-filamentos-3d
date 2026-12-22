@@ -20,10 +20,17 @@ const CZ3DTransport=(()=>{
  function create(invoke){
   check(typeof invoke==='function','Transporte indisponível.');
   return Object.freeze({
+   async descriptor(articleId){
+    check(id(articleId),'Artigo inválido.');
+    const d=await invoke('descriptor',{articleId});
+    check(exact(d,['mode','revision','bytes'])&&['off','view','custom'].includes(d.mode)&&Number.isSafeInteger(d.bytes)&&d.bytes>=0&&d.bytes<=10*1024*1024&&(d.mode==='off'?d.revision===null&&d.bytes===0:uid(d.revision)&&d.bytes>0),'Modelo indisponível.');
+    return d;
+   },
    async model(articleId){
     check(id(articleId),'Artigo inválido.');
     const d=await invoke('model',{articleId});
     check(exact(d,['mode','revision','model'])&&['off','view','custom'].includes(d.mode),'Modelo indisponível.');
+    if(d.model?.codec==='czmesh-1')d.model=await CZMesh.decode(d.model);
     check(d.mode==='off'?d.revision===null&&d.model===null:uid(d.revision)&&obj(d.model)&&d.model.articleMode===d.mode&&Array.isArray(d.model.parts),'Modelo indisponível.');
     return d;
    },

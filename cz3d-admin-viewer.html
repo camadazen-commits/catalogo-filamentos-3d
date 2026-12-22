@@ -167,6 +167,11 @@ window.cz3dLocal=Object.freeze({
    if(!initialized||!visitor||articleMode!=='view')throw Error('Miniatura de cores fixas indisponível.');
    return choiceThumbnail();
  },
+ applyOptimized(model){
+   if(!initialized||visitor||preview||importing)throw Error('Volta à configuração antes de otimizar.');
+   if(!model||model.parts.length!==parts.length||model.articleMode!==articleMode)throw Error('Modelo incompatível.');
+   parts=structuredClone(model.parts);extent=model.extent;selected=Math.min(selected,parts.length-1);initZones();resetChoices();refresh();
+ },
  exportAdministrative
 });
 const input=$id('file'),importOriginal=input.onchange;

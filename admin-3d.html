@@ -7,9 +7,10 @@
 <meta name="referrer" content="same-origin">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; img-src 'self' data: blob:; frame-src 'self'; connect-src https://zvcifolrildgandjfkzy.supabase.co; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>CamadaZen — Administração 3D</title>
-<link rel="stylesheet" href="cz3d-admin.css?v=098a">
+<link rel="stylesheet" href="cz3d-admin.css?v=098b">
 <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0" integrity="sha384-xPlYsSCG/gQjLwknZeAPdZpraBh7KIZ+GVbdBo3yzz8sCINvO7Kj215CUGYANena" crossorigin="anonymous"></script>
-<script defer src="cz3d-admin.js?v=098a"></script>
+<script defer src="czmesh.js?v=098b"></script>
+<script defer src="cz3d-admin.js?v=098b"></script>
 </head>
 <body>
 <header><a href="/index.html#admin" class="brand">Camada<span>Zen</span></a><a href="/index.html#admin">Voltar à administração</a></header>
@@ -34,8 +35,9 @@
 <div><strong>Rascunho</strong><p id="draftStatus"></p></div>
 <div><strong>Preparação</strong><p id="preparedStatus"></p></div>
 </div>
-<div class="bar"><button id="save">Guardar rascunho</button><button id="prepare" class="secondary">Preparar revisão privada</button><button id="activate">Publicar modelo 3D</button><button id="deactivate" class="secondary">Desativar 3D</button><button id="reload" class="secondary">Recarregar</button></div>
-<p class="hint">Pré-visualiza como visitante no editor, guarda o rascunho e prepara a revisão. Só o botão Publicar modelo 3D altera o modelo público. Guardar ou preparar nunca altera a revisão já publicada. Para retirar o 3D sem remover o artigo, usa Desativar 3D.</p>
+<div class="bar"><button id="optimize" class="secondary">Otimizar e pré-visualizar</button><button id="save">Guardar rascunho</button><button id="prepare" class="secondary">Preparar revisão privada</button><button id="activate">Publicar modelo 3D</button><button id="deactivate" class="secondary">Desativar 3D</button><button id="reload" class="secondary">Recarregar</button></div>
+<p id="meshStatus" role="status" aria-live="polite"></p><p id="storageStatus" class="hint"></p>
+<p class="hint">Limite de 2 MiB por modelo otimizado. O ficheiro 3MF original permanece no computador. Pré-visualiza como visitante no editor, guarda o rascunho e prepara a revisão. Só o botão Publicar modelo 3D altera o modelo público. Guardar ou preparar nunca altera a revisão já publicada. Para retirar o 3D sem remover o artigo, usa Desativar 3D.</p>
 <iframe id="viewer" title="Editor de modelos 3D"></iframe></div>
 </section>
 </main>
