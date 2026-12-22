@@ -6,7 +6,7 @@ const $=id=>document.getElementById(id);
 const client=window.supabase.createClient(URL_BASE,KEY);
 const text=(id,value)=>{$(id).textContent=value;};
 const hide=(id,value=true)=>{$(id).hidden=value;};
-let factor=null,pending=null,activeSession=null,epoch=0,modelEpoch=0,state=null,selected=null,viewer=null,pilotId=null,busy=false;
+let factor=null,pending=null,activeSession=null,epoch=0,modelEpoch=0,state=null,selected=null,viewer=null,globalEnabled=false,busy=false;
 const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(x);
 function clearEnrollment(){text('secret','');$('qr').removeAttribute('src');$('code').value='';hide('setup');pending=null;factor=null;}
 function closeEditor(){modelEpoch++;viewer=null;state=null;selected=null;$('viewer').removeAttribute('src');hide('editor');text('articleStatus','');}
@@ -19,13 +19,15 @@ const guard=async()=>{
 };
 async function api(action,payload={}){
  const session=await guard();
- const r=await fetch(URL_BASE+'/functions/v1/cz3d-admin-v1',{method:'POST',headers:{apikey:KEY,Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},body:JSON.stringify({action,payload}),credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(45000)});
+ const r=await fetch(URL_BASE+'/functions/v1/cz3d-admin-v2',{method:'POST',headers:{apikey:KEY,Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},body:JSON.stringify({action,payload}),credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(45000)});
  let d;try{d=await r.json();}catch{throw Error('Serviço indisponível.');}
  if(!r.ok){const e=Error(d.error||'Operação recusada.');e.status=r.status;throw e;}return d;
 }
 function buttons(){
  $('save').disabled=busy||!viewer;
- $('prepare').disabled=busy||!viewer||!state?.draft;
+ const preparedCurrent=!!state?.prepared&&state.preparedDraft===state.draft?.updated_at;
+ $('prepare').disabled=busy||!viewer||!state?.draft||state.draft.mode==='off'||preparedCurrent||state.revisionCount>=10;
+ $('activate').disabled=busy||!viewer||!state?.publicEnabled||!preparedCurrent||state.active?.revision===state.prepared?.revision;
  $('deactivate').disabled=busy||!state?.active;
  $('reload').disabled=busy||!selected;
  $('article').disabled=busy;
@@ -47,12 +49,12 @@ async function initialize(){
    factor=verified[0]?.id??null;hide('factorSelect',verified.length<2);hide('verify',!factor);hide('enroll',!!factor);
    return;
   }
-  const ok=await api('check');if(ok.ok!==true||ok.publicEnabled!==false)throw Error('Verificação administrativa incompleta.');
-  const list=await api('list');if(list.publicEnabled!==false||!Array.isArray(list.articles))throw Error('Catálogo indisponível.');
+  const ok=await api('check');if(ok.ok!==true||typeof ok.publicEnabled!=='boolean')throw Error('Verificação administrativa incompleta.');
+  const list=await api('list');if(typeof list.publicEnabled!=='boolean'||!Array.isArray(list.articles))throw Error('Catálogo indisponível.');
   if(t!==epoch)return;
-  pilotId=list.pilotId;const select=$('article');select.replaceChildren();const blank=document.createElement('option');blank.value='';blank.textContent='Seleciona um artigo';select.append(blank);
-  for(const a of list.articles){if(!Number.isSafeInteger(a.id)||typeof a.name!=='string')continue;const o=document.createElement('option');o.value=String(a.id);o.textContent=a.name;o.disabled=pilotId!==null&&a.id!==pilotId;select.append(o);}
-  hide('access');hide('panel',false);if(pilotId!==null){select.value=String(pilotId);await openArticle(pilotId);}
+  globalEnabled=list.publicEnabled;text('releaseStatus',globalEnabled?'Publicação global disponível':'Publicação global suspensa');const select=$('article');select.replaceChildren();const blank=document.createElement('option');blank.value='';blank.textContent='Seleciona um artigo';select.append(blank);
+  for(const a of list.articles){if(!Number.isSafeInteger(a.id)||typeof a.name!=='string')continue;const o=document.createElement('option');o.value=String(a.id);o.textContent=a.name+(a.hasActive?' — 3D ativo':'');select.append(o);}
+  hide('access');hide('panel',false);
  }catch(e){if(t!==epoch)return;disablePanel(e.message);hide('login',false);hide('retry',false);}
 }
 $('factorSelect').onchange=()=>{factor=$('factorSelect').value;};
@@ -86,10 +88,15 @@ async function openArticle(id){
  try{
   const d=await api('state',{articleId:id});if(t!==modelEpoch)return;
   state=d;hide('editor',false);
+  globalEnabled=d.publicEnabled;text('releaseStatus',globalEnabled?'Publicação global disponível':'Publicação global suspensa');
+  for(const o of $('article').options)if(Number(o.value)===id)o.textContent=d.article.name+(d.active?' — 3D ativo':'');
+  text('activeStatus',d.active?(globalEnabled?'Publicado: ':'Suspenso globalmente: ')+(d.active.mode==='view'?'Visualização':'Personalização'):'Sem modelo 3D publicado');
+  text('draftStatus',d.draft?'Rascunho guardado · '+d.revisionCount+'/10 revisões':'Sem rascunho');
+  text('preparedStatus',d.prepared?(d.preparedDraft===d.draft?.updated_at?(d.active?.revision===d.prepared.revision?'Revisão já ativa':'Revisão preparada — pronta para publicar'):'Revisão preparada desatualizada'):'Sem nova revisão preparada');
   const frame=$('viewer');frame.onload=()=>{if(t!==modelEpoch)return;try{
    const v=frame.contentWindow.cz3dLocal;if(v?.version!=='0.6.19')throw Error('Editor incompatível.');
    v.initialize({model:d.draft?structuredClone(d.draft.config):null,visitor:false,filaments:structuredClone(d.catalog.filaments)},null);viewer=v;buttons();
-   text('articleStatus',d.active?'Revisão preparada — ainda privada.':d.draft?'Rascunho guardado.':'Importa um 3MF e define as opções.');
+   text('articleStatus',d.draft?'Edita o rascunho ou pré-visualiza como visitante.':'Importa um 3MF e define as opções.');
   }catch(e){text('articleStatus',e.message);}};
   frame.src='cz3d-admin-viewer.html?'+new URLSearchParams({article:d.article.name});
  }catch(e){text('articleStatus',e.message);if([401,403].includes(e.status))await initialize();}
@@ -100,22 +107,28 @@ async function run(action){
  if(busy||!state||!selected)return;const id=selected;busy=true;buttons();try{
   if(action==='save'){
    const model=viewer.exportAdministrative();const r=await api('save',{articleId:id,expectedDraft:state.draft?.updated_at??null,model});
-   if(!uuid(r.updated_at)||r.publicEnabled!==false)throw Error('Gravação não confirmada.');
-   pilotId=id;for(const o of $('article').options)if(o.value&&Number(o.value)!==id)o.disabled=true;
+   if(!uuid(r.updated_at)||typeof r.publicEnabled!=='boolean')throw Error('Gravação não confirmada.');
    // Refresh immutable draft and revision after each write.
-  }else if(action==='publish'){
-   if(!window.confirm('Preparar uma revisão privada deste artigo? O site público continuará sem 3D.'))return;
-   const r=await api('publish',{articleId:id,expectedDraft:state.draft.updated_at,expectedRevision:state.active?.revision??null});
-   if(r.verified!==true||r.publicEnabled!==false)throw Error('Revisão não confirmada.');
-  }else{
-   if(!window.confirm('Desativar a revisão preparada, mantendo o artigo clássico?'))return;
-   await api('deactivate',{articleId:id,expectedRevision:state.active?.revision??null});
-  }
+  }else if(action==='prepare'||action==='activate'){
+   if(!state.draft)return;
+   if(action==='prepare'){
+    if(!window.confirm('Preparar a revisão do rascunho GUARDADO? O modelo público atual não será alterado.'))return;
+   }else{
+    if(!state.publicEnabled||!state.prepared||state.preparedDraft!==state.draft.updated_at)return;
+    if(!window.confirm('Publicar a revisão PREPARADA deste artigo? Confirma que a pré-visualizaste. Alterações ainda não guardadas não serão publicadas.'))return;
+   }
+   const r=await api(action,{articleId:id,expectedDraft:state.draft.updated_at,expectedRevision:state.active?.revision??null,expectedPrepared:state.prepared?.revision??null});
+   if(r.verified!==true||!uuid(r.revision)||typeof r.publicEnabled!=='boolean')throw Error('Revisão não confirmada.');
+  }else if(action==='deactivate'){
+   if(!state.active||!window.confirm('Desativar o 3D deste artigo? O artigo clássico, rascunho e histórico serão preservados.'))return;
+   const r=await api('deactivate',{articleId:id,expectedRevision:state.active.revision});
+   if(r.mode!=='off')throw Error('Desativação não confirmada.');
+  }else return;
   await openArticle(id);
  }catch(e){text('articleStatus',e.message);if([401,403].includes(e.status))await initialize();}
  finally{busy=false;buttons();}
 }
-$('save').onclick=()=>run('save');$('prepare').onclick=()=>run('publish');$('deactivate').onclick=()=>run('deactivate');
+$('save').onclick=()=>run('save');$('prepare').onclick=()=>run('prepare');$('activate').onclick=()=>run('activate');$('deactivate').onclick=()=>run('deactivate');
 $('retry').onclick=initialize;
 $('logout').onclick=async()=>{++epoch;clearEnrollment();disablePanel('Sessão terminada.');await client.auth.signOut({scope:'local'});hide('login',false);};
 client.auth.onAuthStateChange((event,session)=>{if(event==='SIGNED_OUT'||!session){++epoch;clearEnrollment();disablePanel('Sessão terminada.');hide('login',false);}else if(activeSession&&session.user.id!==activeSession)setTimeout(initialize,0);});

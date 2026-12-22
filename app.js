@@ -148,7 +148,7 @@ function renderFilaments() {
 }
 
 function openPrintDetails(item, photos, materials) {
-  if (!catalogDemo && item.id===1 && window.CZ97Public?.enabled()) {
+  if (!catalogDemo && window.CZ97Public?.enabled()) {
     return window.CZ97Public.open(item, photos, materials, allFilaments, () => openClassicPrintDetails(item, photos, materials));
   }
   return openClassicPrintDetails(item, photos, materials);

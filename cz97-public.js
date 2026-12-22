@@ -322,7 +322,7 @@ function openModel(item,data,onChoice,choice){
    }catch(error){status.textContent='Não foi possível abrir: '+error.message;status.classList.add('cz-model-error');}
  };
  dialog.addEventListener('close',()=>{active=false;dialog.remove();},{once:true});
- frame.src='personalizador-v0619.html?'+new URLSearchParams({article:item.name,v:'097d'});
+ frame.src='personalizador-v0619.html?'+new URLSearchParams({article:item.name,v:'098a'});
  document.body.append(dialog);dialog.showModal();return dialog;
 }
  return openPrintDetails(item,photos,materials);
