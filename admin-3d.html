@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="same-origin">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; img-src 'self' data: blob:; frame-src 'self'; connect-src https://zvcifolrildgandjfkzy.supabase.co; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>CamadaZen — Administração 3D</title>
+<link rel="stylesheet" href="cz3d-admin.css">
+<script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0" integrity="sha384-xPlYsSCG/gQjLwknZeAPdZpraBh7KIZ+GVbdBo3yzz8sCINvO7Kj215CUGYANena" crossorigin="anonymous"></script>
+<script defer src="cz3d-admin.js"></script>
+</head>
+<body>
+<header><a href="/index.html#admin" class="brand">Camada<span>Zen</span></a><a href="/index.html#admin">Voltar à administração</a></header>
+<main>
+<div class="intro"><div><h1>Configuração 3D</h1><p>Prepara o primeiro artigo personalizável do catálogo.</p></div><span class="tag">Publicação pública desativada</span></div>
+<section id="access"><h2>Verificação da conta</h2><p id="accessStatus" role="status" aria-live="polite">A verificar a sessão…</p>
+<button id="retry" hidden>Voltar a verificar</button><a id="login" href="/index.html#admin" hidden>Entrar na área privada</a>
+<div id="mfa" hidden>
+<p>Usa uma aplicação autenticadora no telemóvel. A inscrição é real e pertence à tua conta CamadaZen. Nunca partilhes o código QR, a chave ou os códigos de seis algarismos.</p>
+<button id="enroll" hidden>Configurar autenticador</button>
+<div id="setup" hidden><img id="qr" alt="Código QR de inscrição no autenticador" width="220" height="220"><details><summary>Introduzir chave manualmente</summary><code id="secret"></code></details><button id="cancel" class="secondary">Cancelar esta inscrição</button></div>
+<form id="verify" hidden><label> Código do autenticador<input id="code" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required></label><button>Verificar</button></form>
+<select id="factorSelect" aria-label="Autenticador" hidden></select>
+</div></section>
+<section id="panel" hidden>
+<div class="bar"><h2>Artigo-piloto</h2><button id="logout" class="secondary">Terminar sessão</button></div>
+<label>Artigo existente<select id="article"><option value="">Seleciona um artigo</option></select></label>
+<p id="articleStatus" role="status" aria-live="polite"></p>
+<div id="editor" hidden><div class="bar"><button id="save">Guardar rascunho</button><button id="prepare">Preparar revisão 3D</button><button id="deactivate" class="secondary">Desativar revisão</button><button id="reload" class="secondary">Recarregar</button></div>
+<p class="hint">A preparação da revisão não altera a visibilidade do artigo clássico e não disponibiliza o 3D aos visitantes. Apenas um artigo pode ser usado no piloto.</p>
+<iframe id="viewer" title="Editor de modelos 3D"></iframe></div>
+</section>
+</main>
+</body></html>
