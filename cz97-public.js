@@ -15,7 +15,7 @@ window.CZ97Public=(()=>{
    try{const u=new URL(value);return u.origin===SUPABASE_URL && u.pathname.startsWith('/storage/v1/object/public/catalogo-fotos/')&&!u.username&&!u.password&&!u.search&&!u.hash?u.href:null;}catch{return null;}
  }
  async function invoke(action,payload){
-   if(!enabled()||!['model','preview','send'].includes(action))throw Error('Integração desativada.');
+   if(!enabled()||!['descriptor','model','preview','send'].includes(action))throw Error('Integração desativada.');
    const endpoint=SUPABASE_URL+'/functions/v1/cz3d-public-v1';
    const res=await fetch(endpoint,{method:'POST',headers:{apikey:SUPABASE_PUBLISHABLE_KEY,'Content-Type':'application/json'},body:JSON.stringify({action,payload}),credentials:'omit',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(60000)});
    const data=await res.json();
@@ -26,7 +26,7 @@ window.CZ97Public=(()=>{
   if(!enabled())throw Error('Integração pública desativada.');
   const allFilaments=structuredClone(filaments);
   const cz3dTransport=CZ3DTransport.create(invoke);
-  const resolveArticle3d=item=>cz3dTransport.model(item.id);
+  const resolveArticle3d=item=>cz3dTransport.descriptor(item.id);
 function renderChoiceSummary(container,choice,articleName){
   container.replaceChildren();container.hidden=!choice;
   if(!choice)return;
@@ -203,6 +203,7 @@ async function openPrintDetails(item, photos, materials) {
   }
   function buildRequest(){
     if(!modelReady)throw Error("Aguarda a configuração do artigo.");
+    if(activeModel?.articleMode==='custom'&&!visitorChoice)throw Error("Confirma primeiro as cores no personalizador 3D.");
     return CZRequestPreview.build({item,model:activeModel,revision:revisionId,choice:visitorChoice,allowed,filaments:allFilaments,fields:{
       name:nameField.input.value,email:emailField.input.value,phone:phoneField.input.value,
       quantity:quantityField.input.value,material:materialSelect.value,color:colorSelect.value,message:messageInput.value
@@ -270,22 +271,39 @@ async function openPrintDetails(item, photos, materials) {
   }
   setClassicFields(false);
   try{
-    const {mode,model,revision}=await resolveArticle3d(item);
+    const {mode,revision}=await resolveArticle3d(item);
+    let loaded=false;
     if(!overlay.isConnected)return;
     if(mode==='custom'||mode==='view'){
-      activeModel=model;revisionId=revision;
+      activeModel={articleMode:mode,parts:[]};revisionId=revision;
       modelInfo.textContent=mode==='custom'?'Personalizável: escolhe as cores autorizadas para cada peça e consulta as medidas.':'Cores e materiais definidos; consulta o modelo e as medidas.';
       modelButton.hidden=false;
       modelButton.textContent=mode==='custom'?'Personalizar cores em 3D':'Visualizar em 3D e consultar medidas';
       summary.hidden=false;
       summary.textContent=mode==='custom'?'Confirma as cores no modelo 3D antes de validar o pedido.':'Cores e materiais predefinidos pelo administrador.';
-      modelButton.onclick=()=>{if(sending||done||activeViewer?.open)return;activeViewer=openModel(item,activeModel,choice=>{
-        if(!overlay.isConnected)return;
-        retryAttempt=null;clearPreview();visitorChoice=choice;
-        renderChoiceSummary(visualSummary,choice,item.name);
-        summary.hidden=true;summary.textContent=choice.text;
-        modelButton.textContent='Alterar personalização 3D';
-      },visitorChoice?{values:visitorChoice.values}:null);};
+      modelButton.onclick=async()=>{
+        if(sending||done||activeViewer?.open||modelButton.disabled)return;
+        modelButton.disabled=true;
+        try{
+          if(!loaded){
+            modelInfo.textContent='A carregar o modelo 3D…';
+            const d=await cz3dTransport.model(item.id);
+            if(!overlay.isConnected)return;
+            if(d.mode!==mode||d.revision!==revision)throw Error('A publicação mudou. Fecha e reabre o artigo.');
+            activeModel=d.model;loaded=true;
+            modelInfo.textContent=mode==='custom'?'Personalizável: escolhe as cores autorizadas para cada peça e consulta as medidas.':'Cores e materiais definidos; consulta o modelo e as medidas.';
+          }
+          if(!overlay.isConnected)return;
+          activeViewer=openModel(item,activeModel,choice=>{
+            if(!overlay.isConnected)return;
+            retryAttempt=null;clearPreview();visitorChoice=choice;
+            renderChoiceSummary(visualSummary,choice,item.name);
+            summary.hidden=true;summary.textContent=choice.text;
+            modelButton.textContent='Alterar personalização 3D';
+          },visitorChoice?{values:visitorChoice.values}:null);
+        }catch(e){if(overlay.isConnected){modelInfo.textContent=e.message;status.textContent='Não foi possível abrir o modelo. Tenta novamente.';}}
+        finally{modelButton.disabled=false;}
+      };
     }else{
       if(typeof onClassic==='function'){closeDetails();onClassic();return;}
       // The conventional form is only used when 3D is explicitly off or never configured.

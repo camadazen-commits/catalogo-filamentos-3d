@@ -9,7 +9,7 @@ const hide=(id,value=true)=>{$(id).hidden=value;};
 let factor=null,pending=null,activeSession=null,epoch=0,modelEpoch=0,state=null,selected=null,viewer=null,globalEnabled=false,busy=false;
 const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(x);
 function clearEnrollment(){text('secret','');$('qr').removeAttribute('src');$('code').value='';hide('setup');pending=null;factor=null;}
-function closeEditor(){modelEpoch++;viewer=null;state=null;selected=null;$('viewer').removeAttribute('src');hide('editor');text('articleStatus','');}
+function closeEditor(){modelEpoch++;viewer=null;state=null;selected=null;$('viewer').removeAttribute('src');hide('editor');text('articleStatus','');text('meshStatus','');text('storageStatus','');}
 function disablePanel(message){closeEditor();hide('panel');text('accessStatus',message);hide('access',false);}
 const guard=async()=>{
  const {data,error}=await client.auth.getSession();if(error||!data.session)throw Error('Inicia sessão na área privada.');
@@ -25,6 +25,7 @@ async function api(action,payload={}){
 }
 function buttons(){
  $('save').disabled=busy||!viewer;
+ $('optimize').disabled=busy||!viewer;
  const preparedCurrent=!!state?.prepared&&state.preparedDraft===state.draft?.updated_at;
  $('prepare').disabled=busy||!viewer||!state?.draft||state.draft.mode==='off'||preparedCurrent||state.revisionCount>=10;
  $('activate').disabled=busy||!viewer||!state?.publicEnabled||!preparedCurrent||state.active?.revision===state.prepared?.revision;
@@ -91,11 +92,15 @@ async function openArticle(id){
   globalEnabled=d.publicEnabled;text('releaseStatus',globalEnabled?'Publicação global disponível':'Publicação global suspensa');
   for(const o of $('article').options)if(Number(o.value)===id)o.textContent=d.article.name+(d.active?' — 3D ativo':'');
   text('activeStatus',d.active?(globalEnabled?'Publicado: ':'Suspenso globalmente: ')+(d.active.mode==='view'?'Visualização':'Personalização'):'Sem modelo 3D publicado');
+  if(d.storage)text('storageStatus','Armazenamento 3D (rascunhos e revisões): '+mib(d.storage.bytes)+' / '+mib(d.storage.limit)+' · '+d.storage.objects+' objetos.');
   text('draftStatus',d.draft?'Rascunho guardado · '+d.revisionCount+'/10 revisões':'Sem rascunho');
   text('preparedStatus',d.prepared?(d.preparedDraft===d.draft?.updated_at?(d.active?.revision===d.prepared.revision?'Revisão já ativa':'Revisão preparada — pronta para publicar'):'Revisão preparada desatualizada'):'Sem nova revisão preparada');
-  const frame=$('viewer');frame.onload=()=>{if(t!==modelEpoch)return;try{
+  const frame=$('viewer');frame.onload=async()=>{if(t!==modelEpoch)return;try{
    const v=frame.contentWindow.cz3dLocal;if(v?.version!=='0.6.19')throw Error('Editor incompatível.');
-   v.initialize({model:d.draft?structuredClone(d.draft.config):null,visitor:false,filaments:structuredClone(d.catalog.filaments)},null);viewer=v;buttons();
+   const model=d.draft?(d.draft.config?.codec==='czmesh-1'?await CZMesh.decode(d.draft.config):structuredClone(d.draft.config)):null;
+   if(t!==modelEpoch)return;
+   v.initialize({model,visitor:false,filaments:structuredClone(d.catalog.filaments)},null);viewer=v;buttons();
+   if(d.draft?.config?.codec==='czmesh-1')text('meshStatus','Rascunho otimizado: '+mib(CZMesh.size(d.draft.config)));
    text('articleStatus',d.draft?'Edita o rascunho ou pré-visualiza como visitante.':'Importa um 3MF e define as opções.');
   }catch(e){text('articleStatus',e.message);}};
   frame.src='cz3d-admin-viewer.html?'+new URLSearchParams({article:d.article.name});
@@ -103,10 +108,25 @@ async function openArticle(id){
 }
 $('article').onchange=()=>openArticle(Number($('article').value));
 $('reload').onclick=()=>openArticle(selected);
+const mib=n=>(n/1048576).toFixed(2).replace('.',',')+' MiB';
+async function optimized(){
+ const original=viewer.exportAdministrative(),snapshot=JSON.stringify(original),r=await CZMesh.optimize(original);
+ if(JSON.stringify(viewer.exportAdministrative())!==snapshot)throw Error('O modelo mudou durante a otimização. Tenta novamente.');
+ text('meshStatus',mib(r.before)+' → '+mib(r.bytes)+' · '+r.originalTriangles.toLocaleString('pt-PT')+' → '+r.triangles.toLocaleString('pt-PT')+' triângulos'+(r.cell?' · malha simplificada; confirma o aspeto e as zonas.':' · sem redução de triângulos.'));
+ return r;
+}
 async function run(action){
  if(busy||!state||!selected)return;const id=selected;busy=true;buttons();try{
-  if(action==='save'){
-   const model=viewer.exportAdministrative();const r=await api('save',{articleId:id,expectedDraft:state.draft?.updated_at??null,model});
+  if(action==='optimize'||action==='save'){
+   text('articleStatus','A otimizar a geometria para o site…');
+   const opt=await optimized();
+   if(action==='optimize'||opt.cell){
+    viewer.applyOptimized(opt.model);
+    text('articleStatus','Modelo otimizado. Pré-visualiza e confirma o aspeto antes de guardar o rascunho.');
+    return;
+   }
+   text('articleStatus','A guardar o modelo otimizado em armazenamento privado…');
+   const r=await api('save',{articleId:id,expectedDraft:state.draft?.updated_at??null,model:opt.wire});
    if(!uuid(r.updated_at)||typeof r.publicEnabled!=='boolean')throw Error('Gravação não confirmada.');
    // Refresh immutable draft and revision after each write.
   }else if(action==='prepare'||action==='activate'){
@@ -128,7 +148,7 @@ async function run(action){
  }catch(e){text('articleStatus',e.message);if([401,403].includes(e.status))await initialize();}
  finally{busy=false;buttons();}
 }
-$('save').onclick=()=>run('save');$('prepare').onclick=()=>run('prepare');$('activate').onclick=()=>run('activate');$('deactivate').onclick=()=>run('deactivate');
+$('optimize').onclick=()=>run('optimize');$('save').onclick=()=>run('save');$('prepare').onclick=()=>run('prepare');$('activate').onclick=()=>run('activate');$('deactivate').onclick=()=>run('deactivate');
 $('retry').onclick=initialize;
 $('logout').onclick=async()=>{++epoch;clearEnrollment();disablePanel('Sessão terminada.');await client.auth.signOut({scope:'local'});hide('login',false);};
 client.auth.onAuthStateChange((event,session)=>{if(event==='SIGNED_OUT'||!session){++epoch;clearEnrollment();disablePanel('Sessão terminada.');hide('login',false);}else if(activeSession&&session.user.id!==activeSession)setTimeout(initialize,0);});
