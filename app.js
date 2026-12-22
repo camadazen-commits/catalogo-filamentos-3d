@@ -148,6 +148,12 @@ function renderFilaments() {
 }
 
 function openPrintDetails(item, photos, materials) {
+  if (!catalogDemo && item.id===1 && window.CZ97Public?.enabled()) {
+    return window.CZ97Public.open(item, photos, materials, allFilaments, () => openClassicPrintDetails(item, photos, materials));
+  }
+  return openClassicPrintDetails(item, photos, materials);
+}
+function openClassicPrintDetails(item, photos, materials) {
   const overlay=document.createElement("div");overlay.className="print-modal-backdrop";
   const modal=document.createElement("section");modal.className="print-modal";modal.setAttribute("role","dialog");modal.setAttribute("aria-modal","true");modal.setAttribute("aria-label",item.name);
   const close=document.createElement("button");close.className="modal-close";close.type="button";close.textContent="✕";close.setAttribute("aria-label","Fechar");
