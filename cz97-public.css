@@ -1,0 +1,45 @@
+/* Local 3D modal: the parent editor owns its only Save button. */
+.cz-model-dialog{box-sizing:border-box;width:min(96vw,1400px);max-width:96vw;max-height:96vh;padding:12px;border:1px solid #738378;border-radius:14px;background:#f4f3ef;color:#243b32;overflow:auto}
+.cz-model-dialog::backdrop{background:rgba(0,0,0,.65)}
+.cz-model-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.cz-model-actions .hero-cta{background:#285b46;color:#fff;border:1px solid #285b46}
+.cz-model-actions .secondary-button{color:#243b32;background:white;border:1px solid #aeb9af}
+.cz-model-actions button:disabled{opacity:.55;cursor:not-allowed}
+.cz-model-status{font-size:14px;margin:6px 0;min-height:1.3em;color:#243b32}
+.cz-model-error{color:#9a211c;font-weight:600}
+.cz-model-dialog iframe{display:block;width:100%;height:78vh;border:0;border-radius:8px;background:#f4f3ef}
+
+/* Public article: show its actual 3D mode before the request. */
+.cz-public-model{margin-top:20px;padding:18px;border:1px solid var(--line);border-radius:12px;background:var(--bg);display:grid;gap:10px}
+.cz-public-model h3{margin:0;color:var(--text);font:700 18px Manrope}
+.cz-public-model p{margin:0;color:var(--muted);font-size:13px;line-height:1.55}
+.cz-public-model .hero-cta{justify-self:start;cursor:pointer;text-align:left}
+.cz-public-model p.cz-public-model-error{color:#ffb5a7}
+
+/* Confirmed visitor selection — separate from catalogue photographs. */
+.cz-choice-summary{grid-column:1/-1;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:14px;display:grid;gap:12px}
+.cz-choice-summary h4{margin:0;color:var(--text);font:700 15px Manrope}
+.cz-choice-layout{display:grid;grid-template-columns:minmax(0,190px) minmax(0,1fr);gap:16px;align-items:start}
+.cz-choice-figure{margin:0;min-width:0;text-align:center}
+.cz-choice-thumbnail{display:block;width:100%;height:auto;aspect-ratio:4/3;object-fit:contain;background:#eceee9;border-radius:8px}
+.cz-choice-figure figcaption{font-size:11px;line-height:1.45;color:var(--muted);margin-top:5px}
+.cz-choice-colors{list-style:none;padding:0;margin:0;display:grid;gap:10px;min-width:0}
+.cz-choice-color{display:grid;grid-template-columns:30px minmax(0,1fr);gap:9px;align-items:start;min-width:0}
+.cz-choice-swatch{display:block;width:30px;height:30px;border:1px solid #9297a3;border-radius:7px;box-shadow:0 0 0 1px #0002}
+.cz-choice-color>div{min-width:0;display:grid;gap:2px;overflow-wrap:anywhere}
+.cz-choice-color strong{font-size:13px;font-weight:700;color:var(--text)}
+.cz-choice-color span,.cz-choice-color small{font-size:12px;line-height:1.4;color:var(--muted)}
+.cz-choice-note,.cz-choice-fallback{margin:0;font-size:11px;line-height:1.5;color:var(--muted);overflow-wrap:anywhere}
+.cz-choice-fallback{white-space:pre-wrap}
+@media(max-width:520px){.cz-choice-layout{grid-template-columns:1fr;gap:12px}.cz-choice-figure{max-width:210px;width:100%;justify-self:center}}
+
+.cz-local-banner{background:#242d20;border-bottom:1px solid #536641;color:#d9efbd;display:flex;justify-content:space-between;align-items:center;gap:8px 18px;flex-wrap:wrap;padding:9px max(6vw,24px);font-size:12px}
+.print-request-form .cz-request-preview{grid-column:1/-1;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;min-width:0}
+.cz-request-preview h4{margin:0 0 8px;font-size:15px}
+.cz-request-preview pre{font:inherit;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55;margin:0;color:var(--text)}
+.print-request-form .cz-request-actions{grid-column:1/-1;display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
+.print-request-form .cz-request-actions button{margin:0}
+@media(max-width:560px){.cz-request-actions button{flex:1 1 200px}}
+[hidden]{display:none!important}
+
+.cz97-security{grid-column:1/-1;min-width:0;max-width:100%;overflow-x:auto}
