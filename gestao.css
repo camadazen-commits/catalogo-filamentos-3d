@@ -94,3 +94,16 @@ button.danger-action{color:#ffb5b5;border:1px solid #a52c32;background:#321719}b
 .cz-status.state-ready,.cz-status.state-paid{background:#24643b;color:#fff;}
 .cz-status.state-cancelled,.cz-status.state-unpaid{background:#8c3030;color:#fff;}
 .cz-status.state-delivered,.cz-status.state-unknown{background:#555;color:#fff;}
+
+.cz-color-preview{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:6px;margin-top:8px}
+#operations form .cz-color-choice{grid-column:auto;justify-self:stretch;display:flex;align-items:center;gap:6px;padding:6px;background:#252a30;color:#fff;border:1px solid #737b85;border-radius:7px;text-align:left;font-size:.85rem;overflow-wrap:anywhere}
+#operations form .cz-color-choice[aria-pressed="true"]{border:2px solid #65c78a;background:#234b35}
+.cz-color-swatch,.cz-color-choice img{display:block;width:34px;height:34px;flex:0 0 34px;border:1px solid #888;border-radius:5px;object-fit:cover}
+
+.cz-color-native{position:absolute!important;width:1px!important;height:1px!important;opacity:0;pointer-events:none}
+.cz-color-menu{margin:4px 0;min-width:0;border:1px solid #737b85;border-radius:7px;background:#252a30;color:#fff}
+.cz-color-summary{display:flex;align-items:center;gap:8px;padding:8px;cursor:pointer;list-style:none}
+.cz-color-summary::after{content:"▾";margin-left:auto}
+.cz-color-menu[open] .cz-color-summary::after{content:"▴"}
+.cz-color-menu .cz-color-preview{display:flex;flex-direction:column;max-height:240px;overflow:auto;padding:6px;margin:0}
+.cz-color-menu .cz-color-swatch{width:24px;height:24px;flex-basis:24px}
