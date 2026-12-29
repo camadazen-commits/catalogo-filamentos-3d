@@ -1,6 +1,8 @@
 <!doctype html>
-<html lang="pt-PT">
+<html data-cz-guard="loading" lang="pt-PT">
 <head>
+<link rel="stylesheet" href="cz-site-status.css?v=099a"><script defer src="cz-site-status.js?v=099a"></script>
+
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#11131a">
@@ -19,6 +21,13 @@
   <script src="app.js?v=098b" defer></script>
 </head>
 <body>
+<section class="cz-status-screen" aria-label="Disponibilidade do site"><div class="cz-status-card">
+<div class="cz-brand">Camada<span>Zen</span></div><div class="cz-status-mark" aria-hidden="true">⌁</div>
+<h1 id="cz-status-title">A verificar disponibilidade</h1><p id="cz-status-message" role="status" aria-live="polite">Só um momento…</p>
+<button type="button" id="cz-status-retry">Verificar novamente</button>
+<div class="cz-status-links"><a href="/privacidade.html">Privacidade</a><a href="/cookies.html">Cookies</a><a href="/index.html#admin">Área privada</a></div>
+<noscript>Ativa o JavaScript para consultar a disponibilidade do site.</noscript></div></section>
+
   <header class="topbar">
     <a class="brand" href="#" aria-label="CamadaZen — Página inicial">
       <img class="brand-logo-symbol" src="assets/01_simbolo_CZ_transparente(1).png" alt="">
@@ -71,6 +80,7 @@
       </div>
     </section>
   <section class="admin-section" id="admin" hidden>
+<div class="cz-admin-maintenance-note" role="status">O catálogo público está suspenso ou o estado não foi confirmado. A área privada continua acessível. <a href="estado-site.html">Estado do site</a></div>
     <div class="section-heading"><div><span class="eyebrow">03 / GESTÃO</span><h2>Área privada</h2></div><span class="section-note">Acesso reservado ao administrador</span></div>
     <div id="admin-login" class="admin-panel">
       <h3>Entrar na administração</h3><p>Utiliza o email e a palavra-passe da conta criada no Supabase.</p>
@@ -78,6 +88,7 @@
       <p id="login-message" class="admin-message" role="status"></p>
     </div>
     <div id="admin-dashboard" hidden>
+      <div class="admin-panel"><h3>Estado do site</h3><p>Ativa ou termina a manutenção a qualquer momento, com verificação em dois passos.</p><a class="hero-cta" href="estado-site.html">Gerir manutenção</a></div>
       <div class="admin-panel"><h3>Configuração 3D</h3><p>Preparar o artigo-piloto com verificação em dois passos.</p><a class="hero-cta" href="admin-3d.html">Abrir configuração 3D</a></div>
       <div class="admin-panel"><h3>CamadaZen Gestão</h3><p>Inventário, compras e movimentos de stock.</p><a class="hero-cta" href="gestao.html">Abrir CamadaZen Gestão</a></div>
       <div class="admin-toolbar"><p id="admin-user"></p><button id="logout-button" type="button" class="secondary-button">Terminar sessão</button></div>

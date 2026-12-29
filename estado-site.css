@@ -1,0 +1,11 @@
+.status-summary{padding:18px;border:1px solid #3a434c;background:#171d25;border-radius:13px;margin:16px 0}
+#site-state{font-size:1.35rem;font-weight:750;margin:0;color:#c5f47c}
+#site-state[data-mode="maintenance"]{color:#ffcb83}
+#site-state[data-mode="unknown"]{color:#b7c0cc}
+#site-message{box-sizing:border-box;width:100%;min-height:96px;resize:vertical;font:inherit;color:inherit;background:#141922;border:1px solid #3a434c;border-radius:9px;padding:12px}
+#site-history{list-style:none;padding:0;margin:0}
+#site-history li{border-bottom:1px solid #333b46;padding:12px 0;overflow-wrap:anywhere}
+#site-history li:last-child{border-bottom:0}
+#site-history small{display:block;color:#aab4c1}
+#site-apply{background:#ffcb83;color:#1b1b1b}
+#site-online{background:#c5f47c;color:#17220c}

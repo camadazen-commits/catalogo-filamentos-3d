@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="same-origin">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; img-src 'self' data: blob:; frame-src 'self'; connect-src https://zvcifolrildgandjfkzy.supabase.co; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>CamadaZen — Estado do site</title>
+<link rel="stylesheet" href="cz3d-admin.css?v=098b">
+<script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0" integrity="sha384-xPlYsSCG/gQjLwknZeAPdZpraBh7KIZ+GVbdBo3yzz8sCINvO7Kj215CUGYANena" crossorigin="anonymous"></script>
+<link rel="stylesheet" href="estado-site.css?v=099a">
+<script defer src="estado-site.js?v=099a"></script>
+</head>
+<body>
+<header><a href="/index.html#admin" class="brand">Camada<span>Zen</span></a><a href="/index.html#admin">Voltar à administração</a></header>
+<main>
+<div class="intro"><div><h1>Estado do site</h1><p>Controla a disponibilidade pública sem alterar os artigos ou modelos 3D.</p></div></div>
+<section id="access"><h2>Verificação da conta</h2><p id="accessStatus" role="status" aria-live="polite">A verificar a sessão…</p>
+<button id="retry" hidden>Voltar a verificar</button><a id="login" href="/index.html#admin" hidden>Entrar na área privada</a>
+<div id="mfa" hidden>
+<p>Usa uma aplicação autenticadora no telemóvel. A inscrição é real e pertence à tua conta CamadaZen. Nunca partilhes o código QR, a chave ou os códigos de seis algarismos.</p>
+<button id="enroll" hidden>Configurar autenticador</button>
+<div id="setup" hidden><img id="qr" alt="Código QR de inscrição no autenticador" width="220" height="220"><details><summary>Introduzir chave manualmente</summary><code id="secret"></code></details><button id="cancel" class="secondary">Cancelar esta inscrição</button></div>
+<form id="verify" hidden><label> Código do autenticador<input id="code" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required></label><button>Verificar</button></form>
+<select id="factorSelect" aria-label="Autenticador" hidden></select>
+</div></section>
+<section id="panel" hidden>
+<div class="bar"><h2>Disponibilidade pública</h2><button id="logout" type="button" class="secondary">Terminar sessão</button></div>
+<div class="status-summary"><p id="site-state" data-mode="unknown">A consultar estado…</p><p id="site-changed"></p></div>
+<label for="site-message">Mensagem apresentada aos visitantes em manutenção</label>
+<textarea id="site-message" maxlength="240" rows="3" required></textarea>
+<div class="bar"><button id="site-apply" type="button" disabled>Ativar / atualizar manutenção</button><button id="site-online" type="button" disabled>Colocar site online</button><button id="site-refresh" type="button" class="secondary">Atualizar estado</button></div>
+<p id="site-result" role="status" aria-live="polite"></p>
+<p class="hint">A manutenção suspende o catálogo e os novos pedidos públicos. Páginas legais, administração e Gestão continuam disponíveis. O estado mantém-se até o alterares. Os pedidos já aceites antes da suspensão podem ser entregues.</p>
+<h2>Últimas alterações</h2><ul id="site-history"></ul>
+</section></main></body></html>

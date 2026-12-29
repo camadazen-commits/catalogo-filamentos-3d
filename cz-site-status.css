@@ -1,0 +1,17 @@
+/* Global status is independent of every catalog and 3D release. */
+html[data-cz-guard]:not([data-cz-guard="online"]):not([data-cz-guard="admin"]) body > :not(.cz-status-screen){display:none!important}
+html[data-cz-guard="online"] .cz-status-screen,html[data-cz-guard="admin"] .cz-status-screen{display:none!important}
+html[data-cz-guard="admin"] .print-modal-backdrop,html[data-cz-guard="admin"] dialog.cz-model-dialog,html[data-cz-guard="admin"] .hero,html[data-cz-guard="admin"] .catalog-section,html[data-cz-guard="admin"] .prints-section,html[data-cz-guard="admin"] .topbar .nav{display:none!important}
+html[data-cz-guard="admin"] .cz-admin-maintenance-note{display:block!important}
+.cz-admin-maintenance-note{display:none;margin:1rem auto;max-width:1100px;padding:1rem 1.25rem;background:#332a1b;border:1px solid #9a7639;border-radius:12px;color:#ffe1a3;font:500 15px/1.5 system-ui,sans-serif}
+.cz-status-screen{box-sizing:border-box;min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:24px;color:#f7f8f2;background:#11131a;font:400 16px/1.6 system-ui,sans-serif;text-align:center;position:relative;z-index:9999}
+.cz-status-card{width:min(100%,520px);box-sizing:border-box;background:#1a1e28;border:1px solid #343946;border-radius:24px;padding:clamp(24px,6vw,48px);box-shadow:0 12px 50px #0004}
+.cz-status-card .cz-brand{font-size:clamp(27px,6vw,38px);font-weight:800;letter-spacing:-1px;margin:0 0 24px;color:#f7f8f2}
+.cz-status-card .cz-brand span{color:#b6ed79}
+.cz-status-card h1{font-size:clamp(25px,5vw,36px);line-height:1.15;color:#f7f8f2;margin:16px 0}
+.cz-status-card p{color:#c1c6d0;white-space:pre-wrap;overflow-wrap:anywhere;margin:12px 0 24px}
+.cz-status-card .cz-status-mark{display:grid;place-items:center;margin:auto;width:56px;height:56px;border-radius:50%;background:#c5f47c1a;color:#c5f47c;font-size:30px}
+.cz-status-card a{color:#c5f47c;text-decoration:underline;text-underline-offset:3px}
+.cz-status-card button{border:1px solid #555f6d;border-radius:10px;background:#282e3a;color:#fff;padding:10px 20px;font:inherit;cursor:pointer}
+.cz-status-card button:focus-visible,.cz-status-card a:focus-visible{outline:2px solid #c5f47c;outline-offset:3px}
+.cz-status-links{display:flex;justify-content:center;flex-wrap:wrap;gap:14px;margin-top:24px;font-size:13px}
