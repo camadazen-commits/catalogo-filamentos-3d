@@ -1,0 +1,37 @@
+/* Shared success feedback for conventional and 3D requests. */
+dialog.cz-request-success {
+  box-sizing: border-box;
+  width: min(460px, calc(100% - 32px));
+  max-height: calc(100% - 32px);
+  overflow: auto;
+  margin: auto;
+  padding: clamp(24px, 6vw, 38px);
+  border: 1px solid var(--line, #303544);
+  border-radius: 20px;
+  background: var(--panel, #191c26);
+  color: var(--text, #f4f3ef);
+  text-align: center;
+  box-shadow: 0 25px 90px #000b;
+}
+dialog.cz-request-success::backdrop { background: #05060bdc; }
+.cz-request-success-mark {
+  display: grid;
+  place-items: center;
+  width: 58px;
+  height: 58px;
+  margin: 0 auto 20px;
+  border: 1px solid #c2f07880;
+  border-radius: 50%;
+  color: var(--accent, #c2f078);
+  background: #c2f07819;
+  font: 700 32px/1 system-ui,sans-serif;
+}
+.cz-request-success h2 {
+  margin: 0 0 12px;
+  font: 700 clamp(23px, 5vw, 29px)/1.2 Manrope,system-ui,sans-serif;
+}
+.cz-request-success p { margin: 0 0 12px; line-height: 1.65; color: var(--muted, #a3a7b4); font-size: 15px; }
+.cz-request-success .cz-request-success-note { font-size: 12px; }
+.cz-request-success .hero-cta { width: 100%; justify-content: center; margin: 14px 0 0; font-size: 14px; cursor: pointer; min-height: 46px; }
+.cz-request-success button:focus-visible { outline: 2px solid var(--accent, #c2f078); outline-offset: 4px; }
+html[data-cz-guard]:not([data-cz-guard="online"]) dialog.cz-request-success { display: none!important; }

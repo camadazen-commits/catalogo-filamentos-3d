@@ -148,16 +148,17 @@ function renderFilaments() {
 }
 
 function openPrintDetails(item, photos, materials) {
+  const returnFocus=document.activeElement;
   if (!catalogDemo && window.CZ97Public?.enabled()) {
-    return window.CZ97Public.open(item, photos, materials, allFilaments, () => openClassicPrintDetails(item, photos, materials));
+    return window.CZ97Public.open(item, photos, materials, allFilaments, () => openClassicPrintDetails(item, photos, materials, returnFocus), returnFocus);
   }
-  return openClassicPrintDetails(item, photos, materials);
+  return openClassicPrintDetails(item, photos, materials, returnFocus);
 }
-function openClassicPrintDetails(item, photos, materials) {
+function openClassicPrintDetails(item, photos, materials, returnFocus=document.activeElement) {
   const overlay=document.createElement("div");overlay.className="print-modal-backdrop";
   const modal=document.createElement("section");modal.className="print-modal";modal.setAttribute("role","dialog");modal.setAttribute("aria-modal","true");modal.setAttribute("aria-label",item.name);
   const close=document.createElement("button");close.className="modal-close";close.type="button";close.textContent="✕";close.setAttribute("aria-label","Fechar");
-  close.addEventListener("click",()=>overlay.remove());
+  close.addEventListener("click",()=>{if(!sending)closeDetails();});
   const heading=document.createElement("h2");heading.textContent=item.name;
   const gallery=document.createElement("div");gallery.className="print-modal-gallery";
   const mainPhoto=document.createElement("img");mainPhoto.alt=item.name;mainPhoto.className="print-modal-main";
@@ -248,35 +249,56 @@ function openClassicPrintDetails(item, photos, materials) {
   const messageInput=document.createElement("textarea");messageInput.name="message";messageInput.rows=3;messageInput.spellcheck=true;messageInput.lang="pt-PT";messageInput.maxLength=3000;messageLabel.append(messageInput);
   const privacyNote=document.createElement("p");privacyNote.className="request-privacy-note";privacyNote.append("Os dados deste formulário são tratados por João Cardoso para responder ao teu pedido. Consulta a ");const privacyLink=document.createElement("a");privacyLink.href="privacidade.html";privacyLink.target="_blank";privacyLink.rel="noopener noreferrer";privacyLink.textContent="Política de Privacidade";privacyNote.append(privacyLink,".");
   const turnstileContainer=document.createElement("div");turnstileContainer.className="turnstile-container";
-  let turnstileWidgetId=null;
+  let turnstileWidgetId=null,sending=false,done=false;
   const submit=document.createElement("button");submit.type="submit";submit.className="hero-cta";submit.textContent="Enviar pedido de informações";
   const status=document.createElement("p");status.className="request-message";status.setAttribute("role","status");
   request.append(requestTitle,intro,nameField.label,emailField.label,phoneField.label,materialLabel,colorLabel,quantityField.label,messageLabel,privacyNote,turnstileContainer,submit,status);
   request.addEventListener("submit",async event=>{
     event.preventDefault();
+    if(sending||done||!overlay.isConnected||!request.reportValidity())return;
     if(!colorSelect.value){status.textContent="Seleciona uma cor antes de enviar.";colorSummary.focus();return;}
     const turnstileToken=turnstileWidgetId!==null?window.turnstile?.getResponse(turnstileWidgetId):"";
     if(!turnstileToken){status.textContent="Confirma a verificação de segurança antes de enviar.";return;}
-    submit.disabled=true;submit.textContent="A enviar…";status.textContent="";
+    sending=true;submit.textContent="A enviar…";status.textContent="A enviar o pedido…";
+    const controls=[...request.querySelectorAll("input,select,textarea,button"),close];
+    const states=controls.map(el=>el.disabled);controls.forEach(el=>el.disabled=true);
     try{
       const payload={turnstileToken,name:nameField.input.value.trim(),email:emailField.input.value.trim(),phone:phoneField.input.value.trim(),printName:item.name,printId:item.id,material:materialSelect.value,quantity:Number(quantityField.input.value),message:("Cor pretendida: "+colorSelect.value+(messageInput.value.trim()?"\\n\\n"+messageInput.value.trim():""))};
       const {data,error}=await client.functions.invoke("print-request",{body:payload});
       if(error)throw error;
-      if(!data?.success)throw new Error(data?.error||"Não foi possível enviar o pedido.");
+      if(data?.success!==true)throw new Error(data?.error||"Não foi possível enviar o pedido.");
+      done=true;
+      if(!overlay.isConnected){closeDetails();return;}
       status.textContent="Pedido de informações enviado com sucesso! Obrigado. Não foi confirmada qualquer encomenda.";
-      request.reset();quantityField.input.value="1";updateColorChoices();
+      // Open the shared dialog before removing the article, in the same frame.
+      // If the UI cannot open, the inline confirmation remains and sending stays disabled.
+      if(window.CZRequestSuccess?.show(returnFocus))closeDetails();
+      else {request.reset();quantityField.input.value="1";updateColorChoices();submit.textContent="Pedido enviado";}
     }catch(error){
       console.error(error);
-      status.textContent="Não foi possível enviar. Tenta novamente ou contacta-nos por email.";
+      if(!done&&overlay.isConnected)status.textContent="Não foi possível confirmar o envio. Tenta novamente ou contacta-nos por email.";
     }finally{
-      if(turnstileWidgetId!==null)window.turnstile?.reset(turnstileWidgetId);
-      submit.disabled=false;submit.textContent="Enviar pedido de informações";
+      sending=false;
+      if(overlay.isConnected){
+        controls.forEach((el,i)=>el.disabled=done?true:states[i]);close.disabled=false;
+        if(!done){
+          submit.textContent="Enviar pedido de informações";
+          if(turnstileWidgetId!==null)try{window.turnstile?.reset(turnstileWidgetId);}catch{}
+        }
+      }else closeDetails();
     }
   });
 
   modal.append(close,heading,gallery,content,request);overlay.append(modal);
-  overlay.addEventListener("click",event=>{if(event.target===overlay)overlay.remove();});
-  document.addEventListener("keydown",function esc(event){if(event.key==="Escape"){overlay.remove();document.removeEventListener("keydown",esc);}});
+  function closeDetails(){
+    if(turnstileWidgetId!==null){try{window.turnstile?.remove(turnstileWidgetId);}catch{}turnstileWidgetId=null;}
+    overlay.remove();document.removeEventListener("keydown",esc);
+    window.removeEventListener("hashchange",closeDetails);window.removeEventListener("pagehide",closeDetails);
+  }
+  function esc(event){if(!sending&&event.key==="Escape"&&overlay.isConnected)closeDetails();}
+  overlay.addEventListener("click",event=>{if(!sending&&event.target===overlay)closeDetails();});
+  document.addEventListener("keydown",esc);
+  window.addEventListener("hashchange",closeDetails);window.addEventListener("pagehide",closeDetails);
   document.body.append(overlay);
   if(window.turnstile){
     turnstileWidgetId=window.turnstile.render(turnstileContainer,{

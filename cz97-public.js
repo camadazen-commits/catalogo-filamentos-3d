@@ -22,7 +22,7 @@ window.CZ97Public=(()=>{
    if(!res.ok)throw Error(data.error||'Serviço indisponível.');
    return data;
  }
- function open(item,photos,materials,filaments,onClassic) {
+ function open(item,photos,materials,filaments,onClassic,returnFocus=document.activeElement) {
   if(!enabled())throw Error('Integração pública desativada.');
   const allFilaments=structuredClone(filaments);
   const cz3dTransport=CZ3DTransport.create(invoke);
@@ -235,18 +235,21 @@ async function openPrintDetails(item, photos, materials) {
     const used=token;token=null;sending=true;
     const controls=[...request.querySelectorAll('input,select,textarea,button'),modelButton,close];
     const states=controls.map(el=>el.disabled);controls.forEach(el=>el.disabled=true);
-    status.textContent="A enviar o pedido…";
+    sendButton.textContent="A enviar…";status.textContent="A enviar o pedido…";
     try{
       const response=await invoke('send',{request:pending,turnstileToken:used,requestId:retryAttempt});
       if(!overlay.isConnected)return;
       if(response.ok!==true||response.delivery!=='accepted'||response.persisted!==false||response.mode!==pending.mode||response.revision!==pending.revision||response.reference!==retryAttempt)throw Error('O envio não foi confirmado.');
-      done=true;resetWidget();confirmed=null;retryAttempt=null;reviewText.textContent="";review.hidden=true;request.reset();visitorChoice=null;renderChoiceSummary(visualSummary,null,item.name);summary.textContent="";summary.hidden=true;status.textContent="Pedido aceite para envio. Obrigado! Não constitui encomenda.";
-    }catch(error){if(overlay.isConnected)status.textContent=error.message+" Confirma novamente a segurança para repetir o mesmo pedido.";}
+      done=true;
+      status.textContent="Pedido aceite para envio. Obrigado! Não constitui encomenda.";
+      if(window.CZRequestSuccess?.show(returnFocus))closeDetails();
+      else {resetWidget();confirmed=null;retryAttempt=null;reviewText.textContent="";review.hidden=true;request.reset();visitorChoice=null;renderChoiceSummary(visualSummary,null,item.name);summary.textContent="";summary.hidden=true;}
+    }catch(error){if(!done&&overlay.isConnected)status.textContent=error.message+" Confirma novamente a segurança para repetir o mesmo pedido.";}
     finally{
       sending=false;
       if(overlay.isConnected){
         controls.forEach((el,i)=>el.disabled=done?true:states[i]);close.disabled=false;
-        if(!done&&confirmed)challengeWidget();
+        if(!done&&confirmed){sendButton.textContent="Enviar pedido de informações";challengeWidget();}
       }
     }
   }
