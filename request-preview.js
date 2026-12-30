@@ -8,7 +8,7 @@ const CZRequestPreview=(()=>{
  function descriptiveColor(ref,material,filaments){
   const names=[...new Set(filaments.filter(f=>f.material===material&&hex(f.color_reference)===ref&&typeof f.color_name==='string'&&f.color_name.trim()).map(f=>f.color_name.trim()))];
   if(names.length===1)return names[0];
-  const exact={'#FFFFFF':'Branco','#000000':'Preto','#808080':'Cinzento'};if(exact[ref])return exact[ref];
+  const exact={'#FFFFFF':'Branco','#000000':'Preto','#808080':'Cinzento','#E4BD68':'Dourado'};if(exact[ref])return exact[ref];
   const [r,g,b]=ref.slice(1).match(/../g).map(x=>parseInt(x,16)/255),v=Math.max(r,g,b),d=v-Math.min(r,g,b),sat=v?d/v:0;
   let h=0;if(d){h=(v===r?(g-b)/d:v===g?(b-r)/d+2:(r-g)/d+4)*60;if(h<0)h+=360;}
   let name=v<.13?'Preto':sat<.12?(v>.91?'Branco':'Cinzento'):h<15||h>=345?'Vermelho':h<45?(v<.66?'Castanho':'Laranja'):h<70?'Amarelo':h<165?'Verde':h<195?'Turquesa':h<255?'Azul':h<295?'Roxo':'Rosa';
